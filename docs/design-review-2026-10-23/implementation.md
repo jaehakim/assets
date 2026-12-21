@@ -1,7 +1,7 @@
 # 디자인 개선 적용 및 배포 결과
 
 - 배포일: 2026-10-23
-- 운영 주소: https://assets.2734.store
+- 운영 주소: https://itassets.ejudata.co.kr
 - 릴리스: `design-20261023-ea1659acbe96`
 - 기반 Git 커밋: `836345a` (기존 작업 트리의 프런트엔드 수정 포함)
 - 배포 대상: 운영 도메인이 사용하는 K3s `assetflow` 네임스페이스의 frontend/backend

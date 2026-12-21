@@ -57,7 +57,7 @@ docker-compose up -d --build
 
 - Web: `http://localhost:18080`
 - API 상태: `http://localhost:18080/api/v1/health`
-- 권장 운영 도메인: `assets.2734.store`
+- 권장 운영 도메인: `itassets.ejudata.co.kr`
 
 ## Windows Agent 설치
 
@@ -67,7 +67,7 @@ Windows 관리자 PowerShell에서 .NET 8 SDK로 빌드합니다.
 cd agent
 dotnet publish -c Release -r win-x64 --self-contained true -o publish
 .\scripts\install-service.ps1 `
-  -ApiUrl "https://assets.2734.store" `
+  -ApiUrl "https://itassets.ejudata.co.kr" `
   -RegistrationToken "서버의-AGENT_REGISTRATION_TOKEN"
 ```
 

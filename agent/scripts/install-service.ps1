@@ -1,5 +1,5 @@
 #Requires -RunAsAdministrator
-param([string]$ApiUrl='https://assets.2734.store',[Parameter(Mandatory=$true)][string]$RegistrationToken)
+param([string]$ApiUrl='https://itassets.ejudata.co.kr',[Parameter(Mandatory=$true)][string]$RegistrationToken)
 $ErrorActionPreference = 'Stop'
 $RegistrationToken = $RegistrationToken.Trim()
 if ([string]::IsNullOrWhiteSpace($RegistrationToken) -or $RegistrationToken -eq 'change-me') {

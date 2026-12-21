@@ -98,6 +98,6 @@ public sealed class AgentState
     }
 
     private static AgentOptions Defaults() => new(
-        Environment.GetEnvironmentVariable("ASSETFLOW_API_URL") ?? "https://assets.2734.store",
+        Environment.GetEnvironmentVariable("ASSETFLOW_API_URL") ?? "https://itassets.ejudata.co.kr",
         Environment.GetEnvironmentVariable("ASSETFLOW_REGISTRATION_TOKEN") ?? "change-me");
 }

@@ -800,9 +800,9 @@ curl -fsSI http://127.0.0.1:30080/`,
     summary: "Nginx Proxy Manager에서 도메인을 k3s Frontend NodePort로 전달하고 최종 공개 URL을 점검합니다.",
     command: `ip -4 route get 1.1.1.1
 curl -fsSI http://<K3S_NODE_IP>:30080/
-curl -fsS https://assets.2734.store/api/v1/health
-curl -fsSI https://assets.2734.store/`,
-    check: "Proxy Host의 Forward Hostname/IP는 k3s 노드 IP(현재 구성 예: 172.17.0.1), Forward Port는 30080입니다. 외부 health와 웹 요청이 모두 성공해야 합니다.",
+curl -fsS https://itassets.ejudata.co.kr/api/v1/health
+curl -fsSI https://itassets.ejudata.co.kr/`,
+    check: "Proxy Host의 Forward Hostname/IP는 k3s 노드 IP(현재 구성 예: 10.0.0.58), Forward Port는 30080입니다. 외부 health와 웹 요청이 모두 성공해야 합니다.",
     note: "SSL 인증서를 연결하고 Force SSL을 활성화합니다. 프록시가 Docker 컨테이너라면 127.0.0.1이 아닌 컨테이너에서 접근 가능한 호스트 주소를 사용합니다."
   },
   {
@@ -831,7 +831,7 @@ kubectl -n assetflow rollout undo deployment/backend
 kubectl -n assetflow rollout undo deployment/frontend
 kubectl -n assetflow rollout status deployment/backend --timeout=5m
 kubectl -n assetflow rollout status deployment/frontend --timeout=5m
-curl -fsS https://assets.2734.store/api/v1/health`,
+curl -fsS https://itassets.ejudata.co.kr/api/v1/health`,
     check: "두 rollout이 완료되고 health endpoint가 정상 응답하면 복구 완료입니다. 특정 버전은 --to-revision=<번호>로 지정할 수 있습니다.",
     note: "Deployment 롤백은 애플리케이션 이미지만 되돌립니다. DB 스키마가 하위 호환되지 않는 릴리스는 별도 DB 복구 계획이 반드시 필요합니다."
   },
@@ -888,7 +888,7 @@ function K3sOperationsManual() {
       <button className="manual-step-head" type="button" onClick={() => setOpenStep(openStep === step.id ? "" : step.id)} aria-expanded={openStep === step.id}><i>{step.id}</i><span><b>{step.title}</b><small>{step.summary}</small></span><em className={step.tone}>{step.badge}</em><strong>{openStep === step.id ? "−" : "+"}</strong></button>
       {openStep === step.id && <div className="manual-step-body"><CommandBlock>{step.command}</CommandBlock><div className="manual-result"><span><b>✓ 실행 후 확인</b>{step.check}</span><span><b>운영 참고</b>{step.note}</span></div></div>}
     </section>)}</div>
-    <div className="manual-done"><span>최종 점검 명령</span><code>kubectl -n assetflow get deploy,sts,pod,svc,pvc,pdb &amp;&amp; curl -fsS https://assets.2734.store/api/v1/health</code></div>
+    <div className="manual-done"><span>최종 점검 명령</span><code>kubectl -n assetflow get deploy,sts,pod,svc,pvc,pdb &amp;&amp; curl -fsS https://itassets.ejudata.co.kr/api/v1/health</code></div>
   </article>;
 }
 function AgentOps({ view }) {
