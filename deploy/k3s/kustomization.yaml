@@ -12,8 +12,10 @@ resources:
 # CR-029: 이미지 태그는 CI가 newTag를 SHA 태그로 치환해 주입한다. 수동 배포 시 아래 값을 직접 지정한다.
 images:
   - name: ghcr.io/jaehakim/assets-backend
+    newName: localhost/itassets-backend
     newTag: set-by-ci
   - name: ghcr.io/jaehakim/assets-frontend
+    newName: localhost/itassets-frontend
     newTag: set-by-ci
 patches:
   - target: {kind: Deployment, name: backend}
