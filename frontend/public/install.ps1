@@ -183,8 +183,8 @@ function Read-SecretToken {
         $t = $sb.ToString().Trim()
         if ([string]::IsNullOrWhiteSpace($t)) {
             $t = ("" + (Get-Clipboard -Raw -ErrorAction SilentlyContinue)).Trim()
-            if ($t) { Write-Host ('  ' + (Ico 'ok') + ' 클립보드에서 토큰을 읽었습니다 ({0}자)' -f $t.Length) -ForegroundColor Green }
-        } else { Write-Host ('  ' + (Ico 'ok') + ' 토큰 {0}자 입력됨' -f $t.Length) -ForegroundColor Green }
+            if ($t) { Write-Host ('  ' + (Ico 'ok') + ' 클립보드에서 토큰을 읽었습니다: ' + ('*' * $t.Length) + (' ({0}자)' -f $t.Length)) -ForegroundColor Green }
+        } else { Write-Host ('  ' + (Ico 'ok') + ' 토큰 입력됨: ' + ('*' * $t.Length) + (' ({0}자)' -f $t.Length)) -ForegroundColor Green }
         return $t
     } catch {
         $secure = Read-Host 'AssetFlow registration token' -AsSecureString
