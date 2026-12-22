@@ -421,3 +421,16 @@ main :not(.stats):not(.panel) > article:not(.panel) {
 
 .login > form .password-field button .core16-icon { width: 18px; height: 18px; }
 .login > form .password-field button:hover { color: var(--pro-brand) !important; background: #eef2ff !important; }
+
+.equipment-form .form-actions button { min-height: 40px; padding: 0 20px; font-size: 14px; border-radius: var(--pro-r-md); }
+
+/* IT 장비 대장: 버튼 묶음이 좁은 화면에서 넘치지 않도록 */
+.equipment-page .intro { flex-wrap: wrap; gap: 12px; }
+.equipment-page .list-metrics { flex-wrap: wrap !important; min-width: 0; max-width: 100%; }
+.equipment-page .list-metrics > * { flex: 0 0 auto; }
+@media (width <= 650px) {
+  .equipment-page .intro > div:first-child { flex: 1 1 100%; }
+  .equipment-page .list-metrics { width: 100%; display: grid !important; grid-template-columns: 1fr 1fr; }
+  .equipment-page .list-metrics > * { justify-content: center; min-width: 0; }
+  .equipment-page .list-metrics > .primary { grid-column: 1 / -1; order: -1; }
+}

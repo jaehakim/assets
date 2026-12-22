@@ -130,7 +130,7 @@ export default function ItEquipment({ kit }) {
       if (!data.length) throw new Error("가져올 데이터 행이 없습니다.");
       if (data.length > 1000) throw new Error("한 번에 최대 1,000행까지 가져올 수 있습니다. 파일을 나누어 올려 주세요.");
       const res = await api("/api/v1/admin/it-equipment/import", { method: "POST", body: JSON.stringify({ rows: data }) });
-      setReport(res); setMessage(`가져오기 완료: 신규 ${res.created}건, 갱신 ${res.updated}건, 실패 ${res.failed}건`); await load();
+      setReport(res); setForm(null); setMessage(`가져오기 완료: 신규 ${res.created}건, 갱신 ${res.updated}건` + (res.failed ? `, 제외 ${res.failed}건(아래 사유 확인)` : "")); await load();
     } catch (err) { setMessage(`가져오기 실패: ${errText(err)}`); }
     finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }
   }
@@ -167,7 +167,7 @@ export default function ItEquipment({ kit }) {
     </div>
     {loadError && <div role="alert" className="notice error">{loadError}<button onClick={load}><BtnLabel icon="refresh">다시 시도</BtnLabel></button></div>}
     <Feedback className="notice" text={message} />
-    {report && report.failed > 0 && <div className="notice error" role="alert"><b>가져오기 실패 {report.failed}행</b> (성공한 행은 반영되었습니다)<ul>{report.errors.map(x => <li key={x.row}>{x.row}행: {x.error}</li>)}</ul></div>}
+    {report && report.failed > 0 && <div className="notice error" role="alert"><b>제외된 {report.failed}행</b> (나머지 행은 정상 반영되었습니다)<ul>{report.errors.map(x => <li key={x.row}>{x.row}행: {x.error}</li>)}</ul></div>}
 
     <div className="stats equipment-stats">
       <article><span>전체 장비</span><strong>{summary.total}</strong><small>{summary.top}</small></article>
