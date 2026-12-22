@@ -6,6 +6,7 @@ import { AllCommunityModule, ModuleRegistry, themeBalham } from "ag-grid-communi
 import mermaid from "mermaid";
 import { SideNav } from "./sidenav.jsx";
 import ItEquipment from "./equipment.jsx";
+import AdminAccounts from "./accounts.jsx";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./styles/tokens.css";
 import "./styles/app.css";
@@ -226,6 +227,7 @@ const menuGroups = [
     items: [
       { name: "시스템 가이드", icon: "book" },
       { name: "서버 모니터링", icon: "chart-line" },
+      { name: "관리자 계정", icon: "users", keywords: ["계정", "OTP", "2단계", "인증", "비밀번호", "보안", "구글"] },
       { name: "점검 일지", icon: "checklist" },
     ],
   },
@@ -248,6 +250,7 @@ const iconPaths = {
   copy:"M8 8h12v12H8z M4 16V4h12", play:"M7 4l13 8-13 8z",
   eye:"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6", "eye-off":"M3 3l18 18 M10.6 6.2A9.6 9.6 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.2 3.8 M6.5 7.6C3.9 9.3 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.3-1 M9.9 10a3 3 0 0 0 4.1 4.1",
   "sort-asc":"M12 19V5 M6 11l6-6 6 6", "sort-desc":"M12 5v14 M6 13l6 6 6-6", "pin-left":"M4 4h16v16H4z M4 4h6v16H4z", "pin-right":"M4 4h16v16H4z M14 4h6v16h-6z", unpin:"M4 4h16v16H4z M9 9l6 6 M15 9l-6 6", fit:"M3 12h18 M7 8l-4 4 4 4 M17 8l4 4-4 4", "fit-all":"M3 6h18 M3 12h18 M3 18h18 M8 9l-3 3 3 3 M16 9l3 3-3 3",
+  users:"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8",
   monitor:"M3 4h18v12H3z M8 20h8 M12 16v4", server:"M4 4h16v6H4z M4 14h16v6H4z M8 7h.01 M8 17h.01", edit:"M4 20h4L19 9l-4-4L4 16z M13 7l4 4", audit:"M5 3h14v18H5z M9 8l2 2 4-4 M9 15h6",
 };
 function LogoMark({ size = 34 }) {
@@ -292,23 +295,20 @@ function Login({ onLogin }) {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [showPassword, setShowPassword] = useState(false);
+  const [otpStep, setOtpStep] = useState(false), [otp, setOtp] = useState(""), [useRecovery, setUseRecovery] = useState(false);
   async function submit(e) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
-      onLogin(
-        await api("/api/v1/auth/login", {
-          method: "POST",
-          body: JSON.stringify({ username: u, password: p }),
-        }),
-      );
-    } catch (e) {
-      setError(
-        e.status === 401
-          ? "아이디 또는 비밀번호를 확인하세요."
-          : "서버에 연결할 수 없습니다.",
-      );
+      const r = await fetch("/api/v1/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: u, password: p, otp: otpStep ? otp : undefined }) });
+      const body = await r.json().catch(() => ({}));
+      if (r.ok) { onLogin(body); return; }
+      if (body.otpRequired) { setOtpStep(true); if (otpStep) { setError(body.error); setOtp(""); } return; }
+      setError(r.status === 401 ? (body.error || "아이디 또는 비밀번호를 확인하세요.") : "서버에 연결할 수 없습니다.");
+      if (otpStep) { setOtpStep(false); setOtp(""); }
+    } catch {
+      setError("서버에 연결할 수 없습니다.");
     } finally {
       setBusy(false);
     }
@@ -363,6 +363,14 @@ function Login({ onLogin }) {
           <span>비밀번호</span>
           <div className="password-field"><input type={showPassword ? "text" : "password"} autoComplete="current-password" value={p} onChange={(e) => setP(e.target.value)} placeholder="비밀번호를 입력하세요" required /><button type="button" onClick={() => setShowPassword(x => !x)} aria-label={showPassword ? "비밀번호 숨기기" : "비밀번호 보기"} aria-pressed={showPassword} title={showPassword ? "비밀번호 숨기기" : "비밀번호 보기"}><Core16Icon name={showPassword ? "eye-off" : "eye"} /></button></div>
         </label>
+        {otpStep && <label className="otp-login">
+          <span>{useRecovery ? "복구 코드" : "인증 앱의 6자리 코드"}</span>
+          <input autoFocus inputMode={useRecovery ? "text" : "numeric"} autoComplete="one-time-code" maxLength={useRecovery ? 16 : 6} value={otp}
+            onChange={(e) => setOtp(useRecovery ? e.target.value.toUpperCase() : e.target.value.replace(/\D/g, ""))}
+            placeholder={useRecovery ? "XXXXX-XXXXX" : "000000"} required aria-describedby="otp-help" />
+          <small id="otp-help">{useRecovery ? "OTP를 사용할 수 없을 때 발급받은 1회용 복구 코드를 입력하세요." : "Google Authenticator 등 인증 앱에 표시된 코드를 입력하세요."}</small>
+          <button type="button" className="link-button" onClick={() => { setUseRecovery((v) => !v); setOtp(""); }}>{useRecovery ? "인증 앱 코드로 로그인" : "복구 코드로 로그인"}</button>
+        </label>}
         {error && <div className="loginerror" role="alert"><b>!</b>{error}</div>}
         <button className="login-submit" disabled={busy}>{busy ? <><i className="login-spinner" /> 인증 확인 중…</> : <BtnLabel icon="arrow-right" trailing>관리자 로그인</BtnLabel>}</button>
 
@@ -1952,7 +1960,7 @@ function App() {
       <nav className="workspace-tabs" aria-label="열린 관리자 화면"><div>{openTabs.map(tab=><div className={`workspace-tab ${active===tab?"on":""}`} key={tab}><button aria-current={active===tab?"page":undefined} onClick={()=>openWorkspace(tab)}>{tab}</button>{openTabs.length>1&&<button className="tab-close" aria-label={`${tab} 탭 닫기`} onClick={()=>closeWorkspace(tab)}>×</button>}</div>)}</div></nav>
       {loadError&&<div className="notice error" role="alert">{loadError}{lastLoaded&&" 마지막 성공 시점의 데이터를 표시합니다."}<button onClick={load} disabled={loading}><BtnLabel icon="refresh">다시 시도</BtnLabel></button></div>}
       {(active==="대시보드"||active==="자산 관리")&&<div className="data-freshness" role="status">{loading?"데이터 갱신 중…":lastLoaded?`마지막 성공 조회: ${lastLoaded.toLocaleString("ko-KR")}`:"데이터 조회 대기"}{assets.length>=500&&" · 목록은 최근 500개 자산입니다. 전체 자료는 CSV로 확인하세요."}</div>}
-      {active==="IT 장비 대장"?<ItEquipment kit={{api,DataGrid,BtnLabel,StatusBadge,Feedback}}/>:active==="Agent 배포"?<AgentOps view="release"/>:active==="업데이트 이력"?<AgentOps view="history"/>:active==="시스템 가이드"?<AgentOps view="guide"/>:active==="점검 일지"?<InspectionLog/>:active==="서버 모니터링"?<ServerMonitoring/>:active==="SW 컴플라이언스"?<SoftwareCompliance/>:active==="주변기기·USB"?<PeripheralInventory onDetail={showDetail}/>:active==="자산 점검"?<AssetAudit onDetail={showDetail} onChanged={load}/>:active==="자산 관리"?<section>
+      {active==="관리자 계정"?<AdminAccounts kit={{api,DataGrid,BtnLabel,StatusBadge,Feedback,Core16Icon}}/>:active==="IT 장비 대장"?<ItEquipment kit={{api,DataGrid,BtnLabel,StatusBadge,Feedback}}/>:active==="Agent 배포"?<AgentOps view="release"/>:active==="업데이트 이력"?<AgentOps view="history"/>:active==="시스템 가이드"?<AgentOps view="guide"/>:active==="점검 일지"?<InspectionLog/>:active==="서버 모니터링"?<ServerMonitoring/>:active==="SW 컴플라이언스"?<SoftwareCompliance/>:active==="주변기기·USB"?<PeripheralInventory onDetail={showDetail}/>:active==="자산 점검"?<AssetAudit onDetail={showDetail} onChanged={load}/>:active==="자산 관리"?<section>
         <div className="intro"><div><h1>자산 목록</h1><p>장비명을 선택하면 상세 정보와 관리 이력을 확인할 수 있습니다.</p></div><div className="list-metrics"><button onClick={load} disabled={loading}><BtnLabel icon="refresh">새로고침</BtnLabel></button><a className="export-button" href="/api/v1/assets-export.csv"><BtnLabel icon="download">전체 자산 CSV</BtnLabel></a></div></div>
         <div className="filter-bar"><label>조치 상태<select aria-label="조치 상태" value={assetFilter} onChange={e=>navigate({filter:e.target.value},true)}>{Object.entries(assetFilters).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>{(q||assetFilter!=="all")&&<span className="filter-chip">{assetFilters[assetFilter]}{q&&` · 검색: ${q}`}</span>}</div>
         <article className="panel table asset-list-panel"><AssetTable rows={filtered} loading={loading} onDetail={showDetail} paginate query={q} onQueryChange={query=>navigate({query},true)} onReset={()=>navigate({query:"",filter:"all"},true)}/></article>
@@ -1980,6 +1988,26 @@ function Dashboard({ stats, rows, loading, load, all, onDetail, hasData, openVie
           </div>
           <button onClick={load}><BtnLabel icon="refresh">새로고침</BtnLabel></button>
         </div>
+        {(() => {
+          const actions = hasData ? stats.security.bitlocker + stats.security.antivirus + stats.stale : 0;
+          const connect = hasData && stats.total ? Math.round((stats.online / stats.total) * 100) : null;
+          const tone = !hasData ? "wait" : actions === 0 ? "good" : "warn";
+          return <div className={`dash-hero dash-hero-${tone}`} role="status">
+            <div className="dash-hero-main">
+              <span className="dash-hero-icon"><Core16Icon name={tone === "good" ? "shield" : tone === "warn" ? "alert" : "clock"} /></span>
+              <div>
+                <b>{!hasData ? "데이터를 불러오는 중입니다" : actions === 0 ? "모든 자산이 정상 상태입니다" : `조치가 필요한 항목이 ${actions}건 있습니다`}</b>
+                <small>{!hasData ? "잠시만 기다려 주세요." : actions === 0 ? "보안·접속 상태에서 확인할 항목이 없습니다." : "암호화·백신·장기 미접속 항목을 우선 확인하세요."}</small>
+              </div>
+            </div>
+            <dl className="dash-hero-metrics">
+              <div><dt>보안 준수율</dt><dd>{compliance == null ? "—" : `${compliance}%`}</dd></div>
+              <div><dt>Agent 연결률</dt><dd>{connect == null ? "—" : `${connect}%`}</dd></div>
+              <div><dt>관리 PC</dt><dd>{hasData ? stats.total : "—"}</dd></div>
+            </dl>
+            {hasData && actions > 0 && <button className="dash-hero-cta" onClick={all}><BtnLabel icon="arrow-right" trailing>자산 목록에서 확인</BtnLabel></button>}
+          </div>;
+        })()}
         <div className="stats">
           <Stat label="전체 PC" value={hasData ? stats.total : "—"} icon="monitor" tone="blue" />
           <Stat label="온라인" value={hasData ? stats.online : "—"} icon="check" tone="green" />
