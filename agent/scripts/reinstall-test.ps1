@@ -161,7 +161,9 @@ try {
     Log "fatal: $($_.Exception.Message)" 'ERROR'
     [void]$results.Add([pscustomobject]@{ cycle = 0; ok = $false; error = $_.Exception.Message })
 } finally {
+    & icacls.exe $SecretsFile /grant:r ('{0}:(F)' -f $env:USERNAME) 2>&1 | Out-Null   # the file may have been created with a narrow ACL
     Remove-Item -LiteralPath $SecretsFile -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $SecretsFile) { Log 'WARNING: secrets file could not be deleted; delete it manually' 'ERROR' }
     Remove-Item Env:\ASSETFLOW_TOKEN -ErrorAction SilentlyContinue
     $pass = @($results | Where-Object { $_.ok }).Count
     $summary = [pscustomobject]@{ host = $env:COMPUTERNAME; requested = $Cycles; ran = $results.Count; passed = $pass; failed = ($results.Count - $pass); finishedAt = (Get-Date).ToString('s'); results = $results }
