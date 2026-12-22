@@ -591,3 +591,31 @@ article.panel.release { padding: 20px !important; }
 .accounts-page label > input:not([type="checkbox"]), .accounts-page label > select, .accounts-page .pw-row { width: 100%; }
 .accounts-page label.check { display: flex !important; }
 aside nav { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.2) transparent; }
+
+/* ───────── 작업 탭 통일(2026-12-22): 평평한 탭 · 활성 탭 상단 브랜드 라인 · 닫기 버튼 · 넘침 표시 ───────── */
+.workspace-tabs { display: flex !important; align-items: flex-end; gap: 8px; min-height: 44px !important; padding: 8px var(--pro-gutter, 24px) 0 !important; background: #eef1f6 !important; border-bottom: 1px solid var(--pro-line) !important; }
+.workspace-tabs > div { flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-end; gap: 2px; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth;
+  /* 가로로 넘칠 때만 양 끝에 그림자가 나타난다(스크롤 위치 기반 CSS) */
+  background: linear-gradient(to right, #eef1f6 30%, transparent) left / 24px 100% no-repeat local, linear-gradient(to left, #eef1f6 30%, transparent) right / 24px 100% no-repeat local,
+              linear-gradient(to right, rgba(15,23,42,.14), transparent) left / 10px 100% no-repeat scroll, linear-gradient(to left, rgba(15,23,42,.14), transparent) right / 10px 100% no-repeat scroll; }
+.workspace-tabs > div::-webkit-scrollbar { display: none; }
+.workspace-tab { position: relative; display: flex !important; align-items: center; flex: 0 0 auto; max-width: 200px; height: 36px; border: 0 !important; border-radius: 8px 8px 0 0 !important; background: transparent !important; transition: background .12s; }
+.workspace-tab:hover { background: rgba(47, 82, 216, .07) !important; }
+.workspace-tab.on { background: #fff !important; box-shadow: inset 0 2px 0 var(--pro-brand), 0 -1px 0 var(--pro-line), -1px 0 0 var(--pro-line), 1px 0 0 var(--pro-line); }
+.workspace-tab.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: #fff; }
+.workspace-tabs .workspace-tab > button:first-child { height: 36px !important; padding: 0 4px 0 14px !important; border: 0 !important; background: transparent !important; color: var(--pro-muted) !important; font-size: 13px; font-weight: 550; max-width: 156px; }
+.workspace-tab.on > button:first-child { color: var(--pro-ink) !important; font-weight: 700; }
+.workspace-tabs .workspace-tab > .tab-close { width: 22px !important; height: 22px !important; min-height: 0 !important; margin: 0 8px 0 2px; padding: 0 !important; border-radius: 50% !important; border: 0 !important; background: transparent !important; color: var(--pro-faint) !important; font-size: 15px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; opacity: .8; }
+.workspace-tab:hover > .tab-close, .workspace-tab.on > .tab-close { opacity: 1; }
+.workspace-tabs .workspace-tab > .tab-close:hover { background: #e3e8ef !important; color: #b42318 !important; }
+.workspace-tabs .workspace-tab > button:focus-visible { outline: 2px solid var(--pro-brand); outline-offset: -2px; border-radius: 6px; }
+.workspace-tabs .tab-clear { flex: 0 0 auto; align-self: center; height: 28px !important; min-height: 0 !important; margin-bottom: 4px; padding: 0 10px !important; border: 1px solid var(--pro-line) !important; border-radius: 14px !important; background: #fff !important; color: var(--pro-muted) !important; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.workspace-tabs .tab-clear b { margin-left: 4px; padding: 0 6px; border-radius: 9px; background: #e8edff; color: var(--pro-brand); font-size: 11px; }
+.workspace-tabs .tab-clear:hover { border-color: var(--pro-brand) !important; color: var(--pro-brand) !important; }
+@media (max-width: 900px) {
+  .workspace-tabs { padding: 6px 12px 0 !important; min-height: 46px !important; }
+  .workspace-tab { height: 40px; max-width: 168px; }
+  .workspace-tabs .workspace-tab > button:first-child { height: 40px !important; padding-left: 12px !important; max-width: 124px; }
+  .workspace-tabs .workspace-tab > .tab-close { width: 28px !important; height: 28px !important; margin-right: 4px; }
+  .workspace-tabs .tab-clear { margin-bottom: 6px; padding: 0 8px !important; }
+}
