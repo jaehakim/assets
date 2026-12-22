@@ -1,0 +1,377 @@
+/*
+ * AssetFlow Professional 테마 (2026-12-22) — app.css 뒤에 로드되는 최종 디자인 레이어.
+ * 원칙: ① 색은 "중립 슬레이트 + 단일 브랜드 블루 + 의미색(성공·주의·위험)" ② 외곽선보다 면(배경 단차)과 얕은 그림자로 위계
+ *       ③ 모서리 8/12px, 간격 4/8 배수 ④ 본문 Pretendard 14px, 숫자는 고정폭(tabular) ⑤ 포커스 링 항상 표시(접근성)
+ * 기존 화면 CSS를 지우지 않고 이 파일에서 토큰·공통 요소만 덮어써 회귀 위험을 줄인다. docs/27_디자인_개선_분석_및_적용.md 참조.
+ */
+:root {
+  /* 표면·선·글자 */
+  --pro-bg: #f3f5f9;
+  --pro-surface: #ffffff;
+  --pro-surface-2: #f8fafc;
+  --pro-line: #e3e8ef;
+  --pro-line-strong: #cfd6e2;
+  --pro-ink: #0b1220;
+  --pro-text: #2b3547;
+  --pro-muted: #5b6678;
+  --pro-faint: #8793a6;
+  /* 브랜드 */
+  --pro-brand: #2f52d8;
+  --pro-brand-hover: #2542b4;
+  --pro-brand-soft: #eaefff;
+  --pro-brand-line: #c7d3fb;
+  /* 사이드바 */
+  --pro-side: #0c1526;
+  --pro-side-2: #111d33;
+  --pro-side-line: rgba(255, 255, 255, 0.08);
+  --pro-side-text: #b4bfd3;
+  /* 형태 */
+  --pro-r-sm: 6px;
+  --pro-r-md: 8px;
+  --pro-r-lg: 12px;
+  --pro-shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.05);
+  --pro-shadow-2: 0 4px 12px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --pro-ring: 0 0 0 3px rgba(47, 82, 216, 0.28);
+
+  /* 기존 토큰을 새 팔레트로 연결 → 기존 화면 CSS가 자동으로 새 색을 사용 */
+  --text-primary: var(--pro-ink);
+  --text-secondary: var(--pro-muted);
+  --admin-muted: var(--pro-muted);
+  --admin-line: var(--pro-line);
+  --ctrl-line: var(--pro-line);
+  --line: var(--pro-line);
+  --c-line-strong: var(--pro-line-strong);
+  --accent: var(--pro-brand);
+  --c-primary: var(--pro-brand);
+  --c-primary-hover: var(--pro-brand-hover);
+  --admin-primary: var(--pro-brand);
+  --ctrl-blue: var(--pro-brand);
+  --btn-radius: var(--pro-r-md);
+  --ui-button-radius: var(--pro-r-md);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --badge-info-bg: var(--pro-brand-soft);
+  --badge-info-text: #243fa8;
+  --badge-info-line: var(--pro-brand-line);
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", SFMono-Regular, Consolas, "Liberation Mono", monospace;
+}
+
+/* ───────── 타이포그래피 ───────── */
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--pro-bg);
+  color: var(--pro-text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  letter-spacing: -0.006em;
+  font-feature-settings: "tnum" 1, "ss05" 1;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3, h4 { color: var(--pro-ink); letter-spacing: -0.018em; font-weight: 700; line-height: 1.3; }
+h1 { font-size: 22px; }
+.panel h3, .panel h2, .panel-heading h3, .panel-heading h2 { font-size: 16px; font-weight: 650; }
+code, kbd, samp, pre, .mono { font-family: var(--font-mono); font-feature-settings: normal; letter-spacing: 0; }
+small { letter-spacing: 0; }
+
+/* ───────── 포커스·선택 (접근성) ───────── */
+:focus { outline: none; }
+:focus-visible { outline: none; box-shadow: var(--pro-ring) !important; border-radius: var(--pro-r-sm); }
+::selection { background: #cfdcff; color: var(--pro-ink); }
+
+/* ───────── 사이드바 ───────── */
+body aside {
+  background: var(--pro-side);
+  border-right: 0;
+  padding: 20px 14px;
+  width: 244px;
+}
+body aside .brand {
+  padding: 4px 8px 18px;
+  border-bottom: 1px solid var(--pro-side-line);
+  margin-bottom: 14px;
+  font-size: 17px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: -0.02em;
+}
+body aside .brand > b {
+  background: linear-gradient(135deg, #4f74ff, #2f52d8);
+  border-radius: 9px;
+  width: 32px;
+  height: 32px;
+  font-size: 15px;
+  box-shadow: 0 2px 8px rgba(47, 82, 216, 0.45);
+}
+.nav-pictogram {
+  background: var(--pro-side-2) !important;
+  border: 1px solid var(--pro-side-line) !important;
+  border-radius: var(--pro-r-md) !important;
+  box-shadow: none !important;
+}
+.nav-group { gap: 2px; margin-bottom: 6px; display: grid; }
+/* 그룹 헤더(접기/펼치기) */
+.nav-group button.nav-group-head, .nav-group .nav-group-head.static {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  background: none !important; box-shadow: none !important; border: 0;
+  color: #7f8ca3 !important; font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 10px 10px 6px !important; min-height: 0 !important; border-radius: var(--pro-r-sm) !important; cursor: pointer;
+}
+.nav-group .nav-group-head.static { cursor: default; color: #aebfff !important; }
+.nav-group button.nav-group-head:hover { color: #c7d2ea !important; }
+.nav-group-head i { font-style: normal; font-size: 14px; line-height: 1; opacity: 0.7; }
+/* 메뉴 행 = 링크 + 즐겨찾기 별 */
+.nav-row { position: relative; display: flex; align-items: center; border-radius: var(--pro-r-md); }
+.nav-group .nav-row button.nav-link {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
+  color: var(--pro-side-text) !important; background: none !important; border: 0; border-radius: var(--pro-r-md) !important;
+  padding: 9px 36px 9px 10px !important; min-height: 38px; font-size: 13.5px; font-weight: 500; text-align: left; cursor: pointer;
+  box-shadow: none !important; transition: background 0.12s ease, color 0.12s ease;
+}
+.nav-group .nav-row button.nav-link > span { width: 20px; display: inline-grid; place-items: center; color: #8b99b3; flex: none; }
+.nav-group .nav-row button.nav-link:hover { background: rgba(255, 255, 255, 0.06) !important; color: #fff !important; }
+.nav-group .nav-row button.nav-link.on { background: rgba(99, 132, 255, 0.16) !important; color: #fff !important; font-weight: 650; }
+.nav-group .nav-row button.nav-link.on > span { color: #aebfff; }
+.nav-row.on::before { content: ""; position: absolute; left: -14px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: #7f9bff; }
+.nav-group .nav-row button.nav-link svg { width: 18px; height: 18px; stroke-width: 1.75; }
+.nav-badge { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 700; color: #fff; background: #e5484d; border-radius: 999px; padding: 1px 7px; }
+.nav-group .nav-row button.nav-star {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 26px; height: 26px; min-height: 0 !important; padding: 0 !important; display: grid; place-items: center;
+  background: none !important; border: 0; box-shadow: none !important; border-radius: 6px !important;
+  color: #7f8ca3; cursor: pointer; opacity: 0; transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+.nav-group .nav-row button.nav-star svg { width: 15px; height: 15px; }
+.nav-row:hover button.nav-star, .nav-row button.nav-star:focus-visible, .nav-row.is-fav button.nav-star { opacity: 1; }
+.nav-row.is-fav button.nav-star { color: #f5b942; }
+.nav-group .nav-row button.nav-star:hover { background: rgba(255, 255, 255, 0.1) !important; color: #ffd36b; }
+@media (hover: none) { .nav-group .nav-row button.nav-star { opacity: 0.85; } }
+/* 메뉴 검색·안내 */
+.nav-search { position: relative; margin: 0 2px 12px; }
+.nav-search svg { position: absolute; left: 11px; top: 50%; width: 15px; height: 15px; transform: translateY(-50%); color: #7f8ca3; pointer-events: none; }
+.nav-search input {
+  width: 100%; min-height: 36px; padding: 0 30px 0 33px; border-radius: var(--pro-r-md);
+  background: rgba(255, 255, 255, 0.06); border: 1px solid var(--pro-side-line); color: #fff; font-size: 13px;
+}
+.nav-search input::placeholder { color: #7f8ca3; }
+.nav-search input:hover { border-color: rgba(255, 255, 255, 0.18); }
+.nav-search input:focus { border-color: #7f9bff; background: rgba(255, 255, 255, 0.09); }
+.nav-search input::-webkit-search-cancel-button { filter: invert(1); opacity: 0.6; cursor: pointer; }
+.nav-search kbd { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font: 600 11px var(--font-mono); color: #8b99b3; border: 1px solid var(--pro-side-line); border-radius: 4px; padding: 0 5px; pointer-events: none; }
+.nav-hint, .nav-empty { margin: 0 4px 10px; padding: 8px 10px; font-size: 12px; line-height: 1.5; color: #8b99b3; border: 1px dashed var(--pro-side-line); border-radius: var(--pro-r-md); }
+.nav-hint b { color: #f5b942; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+/* 접힌 사이드바: 별·검색·힌트 숨김 */
+.sidebar-collapsed .nav-star, .sidebar-collapsed .nav-search, .sidebar-collapsed .nav-hint, .sidebar-collapsed .nav-group-head i { display: none !important; }
+.nav-health {
+  background: var(--pro-side-2) !important;
+  border: 1px solid var(--pro-side-line) !important;
+  border-radius: var(--pro-r-md) !important;
+  color: var(--pro-side-text);
+}
+.profile { border-top: 1px solid var(--pro-side-line) !important; }
+.profile i { background: linear-gradient(135deg, #5a7bff, #2f52d8); }
+
+/* ───────── 본문 영역 ───────── */
+main { background: var(--pro-bg); }
+.workspace-tabs {
+  background: var(--pro-surface);
+  border-bottom: 1px solid var(--pro-line);
+}
+.workspace-tab {
+  border-radius: var(--pro-r-md) var(--pro-r-md) 0 0 !important;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--pro-muted);
+}
+.workspace-tab.on, .workspace-tab[aria-selected="true"] { color: var(--pro-brand) !important; }
+.data-freshness { color: var(--pro-faint); font-size: 12px; }
+
+.intro {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 6px 0 14px !important;
+  align-items: flex-end;
+}
+.intro h1, .intro h2 { font-size: 22px; font-weight: 700; margin: 0 0 4px; }
+.intro p { color: var(--pro-muted) !important; font-size: 13px !important; }
+
+/* ───────── 카드·패널 ───────── */
+.panel, .stats article, .list-metrics > span, .metric-card {
+  background: var(--pro-surface) !important;
+  border: 1px solid var(--pro-line) !important;
+  border-radius: var(--pro-r-lg) !important;
+  box-shadow: var(--pro-shadow-1) !important;
+}
+.panel-heading { border-bottom: 1px solid var(--pro-line); }
+.panel-heading p { color: var(--pro-muted); font-size: 12.5px; }
+
+/* ───────── 버튼 ───────── */
+button { font-family: inherit; }
+.intro button, .title button, .export-button, .panel-heading button, .filter-bar button, .x-grid-toolbar button {
+  background: var(--pro-surface);
+  border: 1px solid var(--pro-line-strong);
+  color: var(--pro-text);
+  border-radius: var(--pro-r-md);
+  min-height: 36px;
+  padding: 0 14px;
+  font-weight: 550;
+  box-shadow: var(--pro-shadow-1);
+  transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.intro button:hover, .title button:hover, .export-button:hover, .panel-heading button:hover, .filter-bar button:hover, .x-grid-toolbar button:hover {
+  background: var(--pro-surface-2);
+  border-color: #b9c3d3;
+}
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+.login button[type="submit"], .release button[type="submit"], button.primary, .btn-primary {
+  background: var(--pro-brand) !important;
+  border: 1px solid var(--pro-brand) !important;
+  color: #fff !important;
+  border-radius: var(--pro-r-md) !important;
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgba(47, 82, 216, 0.35) !important;
+}
+.login button[type="submit"]:hover, .release button[type="submit"]:hover, button.primary:hover, .btn-primary:hover { background: var(--pro-brand-hover) !important; border-color: var(--pro-brand-hover) !important; }
+
+/* ───────── 입력 컨트롤 (select 포함) ───────── */
+input:not([type="checkbox"]):not([type="radio"]), textarea, select {
+  background: var(--pro-surface);
+  border: 1px solid var(--pro-line-strong);
+  border-radius: var(--pro-r-md);
+  color: var(--pro-ink);
+  font-family: inherit;
+  font-size: 13.5px;
+  min-height: 36px;
+  padding: 0 12px;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+textarea { padding: 8px 12px; }
+input::placeholder, textarea::placeholder { color: var(--pro-faint); }
+input:hover, textarea:hover, select:hover { border-color: #aeb9cb; }
+input:focus, textarea:focus, select:focus { border-color: var(--pro-brand); }
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235b6678' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  cursor: pointer;
+}
+input[type="checkbox"], input[type="radio"] { accent-color: var(--pro-brand); }
+
+/* ───────── 배지 ───────── */
+.status-badge {
+  border-radius: 999px !important;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 2px 10px !important;
+  letter-spacing: 0;
+}
+
+/* ───────── KPI 카드 ───────── */
+.stats article { padding: 16px 18px; }
+.stats strong { font-size: 30px; letter-spacing: -0.03em; font-weight: 700; color: var(--pro-ink); line-height: 1.15; }
+.stats span { color: var(--pro-muted); font-size: 13px; font-weight: 550; }
+.stats small { color: var(--pro-faint); font-size: 12px; }
+
+/* ───────── 데이터 그리드 (ag-grid) ───────── */
+.enterprise-grid, .ag-theme-inherit-1 {
+  --ag-font-family: var(--font-sans);
+  --ag-font-size: 13px;
+  --ag-foreground-color: var(--pro-text);
+  --ag-header-background-color: var(--pro-surface-2);
+  --ag-header-foreground-color: var(--pro-muted);
+  --ag-border-color: var(--pro-line);
+  --ag-row-border-color: #edf0f5;
+  --ag-row-hover-color: #f5f8ff;
+  --ag-selected-row-background-color: var(--pro-brand-soft);
+  --ag-odd-row-background-color: #ffffff;
+  --ag-borders: solid 1px;
+  --ag-wrapper-border-radius: var(--pro-r-md);
+}
+.ag-root-wrapper { border-radius: var(--pro-r-md); border-color: var(--pro-line) !important; }
+.ag-header-cell, .ag-header-group-cell { font-weight: 650; font-size: 12.5px; letter-spacing: 0; }
+.ag-row { transition: background 0.1s ease; }
+.ag-cell { line-height: 1.4; }
+.ag-paging-panel { color: var(--pro-muted); border-top: 1px solid var(--pro-line); font-size: 12.5px; }
+.asset-detail-link { color: var(--pro-brand); font-weight: 650; text-decoration: none; border-bottom: 1px solid transparent; }
+.asset-detail-link:hover { border-bottom-color: currentColor; }
+
+/* ───────── 로그인 ───────── */
+.login-visual { background: radial-gradient(1200px 600px at 10% 0%, #16264a 0%, #0c1526 55%, #080f1d 100%) !important; }
+.login-visual li { border-radius: var(--pro-r-md); }
+.login > form {
+  border: 1px solid var(--pro-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--pro-shadow-2) !important;
+  background: var(--pro-surface);
+}
+.login > form > header, .login-window-bar { border-radius: 16px 16px 0 0; background: var(--pro-surface-2) !important; border-bottom: 1px solid var(--pro-line) !important; }
+.login > form input { min-height: 44px; }
+.login > form button { min-height: 46px; font-size: 14.5px; }
+.loginerror { border-radius: var(--pro-r-md); }
+
+/* ───────── 스크롤바·기타 ───────── */
+* { scrollbar-width: thin; scrollbar-color: #c5cddb transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #c5cddb; border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: #a9b3c6; background-clip: padding-box; border: 2px solid transparent; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ───────── 보정 (기존 nav/button/input 규칙과의 충돌 정리) ───────── */
+.nav-pictogram { display: none !important; } /* 브랜드와 중복되는 안내 카드 — 세로 공간 확보 */
+.nav-group button.nav-group-head span { width: auto !important; display: inline !important; font-size: inherit !important; white-space: nowrap; }
+.nav-group button.nav-group-head i { width: auto !important; height: auto !important; background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; position: static !important; display: inline !important; }
+.nav-search input[type="search"] { padding: 0 30px 0 34px; }
+.operations-grid { align-items: stretch !important; }
+.operations-grid > .panel { height: 100%; }
+.nav-label { font-weight: inherit !important; }
+.nav-health { display: none !important; } /* 본문 상단 "마지막 성공 조회"와 중복 */
+body aside { overflow: hidden; }
+body aside > nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; margin-right: -2px; }
+.operations-grid > .panel:first-child { display: flex; flex-direction: column; }
+.operations-grid > .panel:first-child > :last-child { flex: 1; align-content: center; }
+/* 즐겨찾기 행과 일반 행이 동시에 활성처럼 보이지 않게: 즐겨찾기 쪽은 은은하게 */
+.nav-group[data-scope="fav"] .nav-row.on::before { display: none; }
+.nav-group[data-scope="fav"] .nav-row button.nav-link.on { background: rgba(99, 132, 255, 0.09) !important; font-weight: 600; }
+/* 데이터 그리드 내부 입력은 공통 input 규격에서 제외 */
+.ag-root-wrapper input, .ag-paging-panel input { min-height: 0 !important; height: 26px; padding: 0 6px !important; border-radius: 4px; font-size: 12.5px; box-shadow: none; }
+.ag-root-wrapper input[type="checkbox"] { height: auto; }
+/* 네이티브 select 화살표 (기존 background 단축 속성 덮어쓰기) */
+body select {
+  appearance: none !important; -webkit-appearance: none !important;
+  background-color: var(--pro-surface) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235b6678' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-position: right 10px center !important; background-size: 16px !important;
+  padding-right: 34px !important;
+}
+/* 화면별 요약 카드(컴플라이언스·주변기기 등): 대시보드 KPI 카드와 같은 형태로 통일, 좌측 강조선은 유지 */
+main :not(.stats):not(.panel) > article:not(.panel) {
+  border-radius: var(--pro-r-lg) !important;
+  box-shadow: var(--pro-shadow-1) !important;
+  background: var(--pro-surface) !important;
+  border-top: 1px solid var(--pro-line) !important;
+  border-right: 1px solid var(--pro-line) !important;
+  border-bottom: 1px solid var(--pro-line) !important;
+  border-left-width: 4px !important;
+  padding: 14px 18px;
+}
+/* ag-grid 헤더: 테마가 넣는 흰색 box-shadow 구분선이 셀을 상자처럼 보이게 하므로 제거하고 얇은 세로선으로 대체 */
+.ag-header-cell, .ag-header-group-cell { box-shadow: none !important; border-right: 1px solid #e9edf3; }
+.ag-header-cell:last-child { border-right: 0; }
+
+/* ───────── 로그인 (복고풍 창 막대·하드 섀도 제거, 브랜드 버튼) ───────── */
+.access-terminal-bar { display: none !important; }
+.login > form { padding-top: 8px; }
+.login-submit { background: var(--pro-brand) !important; border: 1px solid var(--pro-brand) !important; color: #fff !important; border-radius: var(--pro-r-md) !important; font-weight: 650; box-shadow: 0 1px 2px rgba(47, 82, 216, 0.35) !important; }
+.login-submit:hover { background: var(--pro-brand-hover) !important; }
+.secure-notice { border-radius: var(--pro-r-md) !important; background: var(--pro-surface-2) !important; border: 1px solid var(--pro-line) !important; }
+.form-kicker { color: var(--pro-brand) !important; letter-spacing: 0.08em; font-weight: 700; }
+.login-help { color: var(--pro-muted); }

@@ -4,8 +4,11 @@ import { createRoot } from "react-dom/client";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ModuleRegistry, themeBalham } from "ag-grid-community";
 import mermaid from "mermaid";
+import { SideNav } from "./sidenav.jsx";
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./styles/tokens.css";
 import "./styles/app.css";
+import "./styles/pro.css";
 ModuleRegistry.registerModules([AllCommunityModule]);
 const assetGridTheme = themeBalham.withParams({
   accentColor: "#2f5f9f",
@@ -192,7 +195,7 @@ function ReferenceGrid({ label, rows, headers = ["항목", "내용", "적용 / �
 
 const menuGroups = [
   {
-    label: "OVERVIEW",
+    id: "overview", title: "자산 운영",
     items: [
       { name: "대시보드", icon: "dashboard" },
       { name: "자산 관리", icon: "table" },
@@ -202,14 +205,14 @@ const menuGroups = [
     ],
   },
   {
-    label: "AGENT MANAGEMENT",
+    id: "agent", title: "Agent 관리",
     items: [
       { name: "Agent 배포", icon: "upload" },
       { name: "업데이트 이력", icon: "history" },
     ],
   },
   {
-    label: "OPERATIONS",
+    id: "operations", title: "시스템 운영",
     items: [
       { name: "시스템 가이드", icon: "book" },
       { name: "서버 모니터링", icon: "chart-line" },
@@ -1924,7 +1927,7 @@ function App() {
     <aside id="primary-navigation" ref={navRef} className={`${sidebarCollapsed?"sidebar-collapsed":""} ${mobileMenu?"mobile-open":""}`} aria-label="주 메뉴">
       <div className="brand"><b>A</b><span>AssetFlow</span><button className="sidebar-toggle" onClick={()=>{if(window.innerWidth<=900)setMobileMenu(false);else setSidebarCollapsed(v=>!v);}} aria-label={mobileMenu?"메뉴 닫기":sidebarCollapsed?"메뉴 펼치기":"메뉴 접기"}>{mobileMenu?"×":sidebarCollapsed?"»":"«"}</button></div>
       <div className="nav-pictogram"><Core16Icon name="shield"/><span><b>IT 자산관리</b><small>자산 · 보안 · 운영</small></span></div>
-      <nav aria-label="업무 메뉴">{menuGroups.map(group=><div className="nav-group" key={group.label}><small>{({OVERVIEW:"자산 운영","AGENT MANAGEMENT":"Agent 관리",OPERATIONS:"시스템 운영"})[group.label]}</small>{group.items.map(item=><button key={item.name} title={item.name} aria-current={active===item.name?"page":undefined} aria-label={item.name} className={active===item.name?"on":""} onClick={()=>openWorkspace(item.name)}><span><Core16Icon name={item.icon}/></span><b className="nav-label">{item.name}</b>{active===item.name&&<i/>}</button>)}</div>)}</nav>
+      <SideNav groups={menuGroups} active={active} onOpen={openWorkspace} user={user.username} Icon={Core16Icon}/>
       <div className="nav-health"><span>자산 데이터 조회</span><b>{loading?"갱신 중":loadError?"갱신 실패":lastLoaded?"조회 완료":"미확인"}</b><small>{lastLoaded?lastLoaded.toLocaleTimeString("ko-KR"):"아직 조회하지 않았습니다"}</small></div>
       <div className="profile"><i>{user.username[0].toUpperCase()}</i><div className="profile-label"><b>{user.username}</b><small>시스템 관리자</small></div><button onClick={logout} title="로그아웃" aria-label="로그아웃"><BtnLabel icon="logout">로그아웃</BtnLabel></button></div>
     </aside>
