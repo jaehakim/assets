@@ -137,7 +137,7 @@ export default function NetworkDevices({ kit }) {
 
     <div className="stats network-stats">
       <article><span>전체 발견</span><strong>{num(s.total)}</strong><small>ARP·프린터 기준</small></article>
-      <article><span>승인 대기</span><strong>{num(s.discovered)}</strong><small>DISCOVERED</small></article>
+      <article><span>승인 대기</span><strong>{num(s.discovered)}</strong><small>발견됨 · 검토 필요</small></article>
       <article><span>등록됨</span><strong>{num(s.registered)}</strong><small>IT 장비 대장 반영</small></article>
       <article><span>무시됨</span><strong>{num(s.ignored)}</strong><small>복구 가능</small></article>
       <article><span>Agent 미설치 PC 후보</span><strong>{num(s.unmanaged_pc)}</strong><small>관리 대상 점검 필요</small></article>
@@ -164,6 +164,7 @@ export default function NetworkDevices({ kit }) {
       <div className="panel-heading"><div><h2>발견된 장비</h2><p>체크박스로 여러 건을 선택해 일괄 등록·무시할 수 있습니다.{selCount > 0 && ` 선택 ${selCount}건 중 승인 대기 ${pending}건이 처리 대상입니다.`}</p></div>
         <label className="net-filter">상태<select aria-label="상태 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value="">전체</option>{Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label></div>
       <DataGrid label="발견된 장비 목록" loading={loading} rows={rows} columns={columns} pageSize={20} className="network-grid" multiSelect onSelectionChange={setSelected} getRowId={({ data }) => data.id}
+        emptyAction={<button onClick={() => load()} disabled={loading}><BtnLabel icon="refresh">새로고침</BtnLabel></button>}
         empty={loadError ? "목록을 불러오지 못했습니다." : "발견된 장비가 없습니다. Agent가 이웃(ARP)·프린터 정보를 보고하면 여기에 표시됩니다."} /></article>}
 
     {tab === "subnets" && <article className="panel table" role="tabpanel" id="net-panel-subnets" aria-labelledby="net-tab-subnets">

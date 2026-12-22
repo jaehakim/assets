@@ -130,7 +130,19 @@ function ExtColumnHeader({ displayName, column, api, enableSorting, progressSort
   </div>;
 }
 
-function DataGrid({ rows = [], columns, loading = false, empty = "조회된 데이터가 없습니다.", pageSize = 20, onRowClicked, className = "", label = "데이터 목록", autoHeight = false, searchValue, onSearchChange, onReset, searchLabel, multiSelect = false, onSelectionChange, getRowId }) {
+/** 공용 빈 상태: 아이콘 + 안내문(+보조 설명) + 주요 동작 버튼. 안내문이 "문장. 문장" 형태이면 첫 문장을 제목, 나머지를 설명으로 나눈다. */
+function EmptyState({ title, hint, action, icon = "table" }) {
+  const m = !hint && typeof title === "string" ? title.match(/^(.+?[.!?])\s+(.+)$/) : null;
+  const head = m ? m[1] : title, sub = m ? m[2] : hint;
+  return <div className="empty-state" role="status">
+    <span className="empty-state-icon" aria-hidden="true"><Core16Icon name={icon} /></span>
+    <p className="empty-state-title">{head}</p>
+    {sub && <p className="empty-state-hint">{sub}</p>}
+    {action && <div className="empty-state-actions">{action}</div>}
+  </div>;
+}
+
+function DataGrid({ rows = [], columns, loading = false, empty = "조회된 데이터가 없습니다.", emptyHint, emptyAction, pageSize = 20, onRowClicked, className = "", label = "데이터 목록", autoHeight = false, searchValue, onSearchChange, onReset, searchLabel, multiSelect = false, onSelectionChange, getRowId }) {
   const defaultColDef = useMemo(() => ({ sortable: true, filter: true, resizable: true, minWidth: 90, headerComponent: ExtColumnHeader, suppressHeaderMenuButton: true, tooltipValueGetter: ({ value }) => value == null ? "" : String(value), getQuickFilterText: (params) => typeof params.colDef.valueFormatter === "function" ? `${params.value ?? ""} ${params.colDef.valueFormatter(params)}` : String(params.value ?? "") }), []);
   const gridRef = useRef();
   const [localSearch, setLocalSearch] = useState("");
@@ -152,7 +164,7 @@ function DataGrid({ rows = [], columns, loading = false, empty = "조회된 데�
   const pageSizes = useMemo(() => [...new Set([10, 20, 50, 100, pageSize])].sort((a, b) => a - b), [pageSize]);
   // 디자인 가이드 §6: 데이터가 0건이면 검색·페이지 도구 없이 한 줄 안내만 보인다(큰 빈 표 금지).
   if (!loading && rows.length === 0 && !quickFilter) return <section className={`x-grid-panel x-grid-empty ${className}`} aria-label={label}>
-    <p className="grid-empty-state" role="status"><Core16Icon name="table" /><span>{empty}</span></p>
+    <EmptyState title={empty} hint={emptyHint} action={emptyAction} />
   </section>;
   // 행이 한 페이지 이하이면 표 높이를 행 수에 맞춘다(고정 높이 아래 빈 공간 제거).
   const fitHeight = autoHeight || rows.length <= pageSize;
@@ -351,14 +363,14 @@ function Login({ onLogin }) {
           </div>
           <div className="login-live"><span>자산 · 보안 · 운영 이력</span><small>관리자 전용 업무 공간</small></div>
         </div>
-        <small>© 2026 AssetFlow · Enterprise Asset Intelligence</small>
+        <small>© 2026 AssetFlow | IT 자산관리 운영센터</small>
       </section>
       <form onSubmit={submit}>
         <div className="access-terminal-bar"><span><i /> 관리자 로그인</span><b>AF-OPS / 01</b></div>
         <div className="brand">
           <LogoMark /> <span>AssetFlow</span>
         </div>
-        <span className="form-kicker">ASSETFLOW 관리자</span>
+        <span className="form-kicker">AssetFlow | IT 자산관리 운영센터</span>
         <h1>IT 운영 관리자 접속</h1>
         <p>자산 인벤토리와 시스템 운영 환경에 안전하게 접속합니다.</p>
         <div className="secure-notice"><i><Core16Icon name="check" /></i><span><b>관리자 인증</b><small>{location.protocol === "https:" ? "HTTPS 암호화 연결을 사용 중입니다." : "현재 HTTP 연결입니다. 운영 시 HTTPS 주소를 이용하세요."}</small></span></div>
@@ -1521,6 +1533,7 @@ function AssetTable({ rows, loading, onDetail, paginate = false, query, onQueryC
   return <DataGrid label={paginate ? "자산 관리" : "최근 보고 자산"} rows={rows} columns={columns} loading={loading} empty="등록된 자산이 없습니다." pageSize={paginate ? 20 : 10} className={paginate ? "asset-grid full-grid" : "asset-grid compact-grid"} searchValue={query} onSearchChange={onQueryChange} onReset={onReset} searchLabel="장비·사용자·부서 검색" />;
 }
 const complianceLabels={PROHIBITED:"사용 금지",LICENSE_REQUIRED:"라이선스 확인",REVIEW_REQUIRED:"검토 필요"};
+const matchTypeLabels={CONTAINS:"이름 포함",EXACT:"이름 정확히",PREFIX:"이름 시작"};
 /** 디자인 가이드(docs/23_디자인_가이드.md)의 살아 있는 견본 — 실제 컴포넌트·CSS로 그려 문서와 화면이 어긋나지 않게 한다. */
 const BUTTON_RULES = [
   ["btn-primary", "save", "주요", "관리 정보 저장", "화면의 핵심 실행 1개(저장·등록·동기화·점검 실행). 한 영역에 하나만."],
@@ -1879,7 +1892,7 @@ function SoftwareCompliance(){
   const policyColumns=useMemo(()=>[
     {field:"software_name",headerName:"프로그램명",minWidth:220,pinned:"left"},
     {field:"publisher",headerName:"게시자",minWidth:160,valueFormatter:({value})=>value||"전체"},
-    {field:"match_type",headerName:"일치 방식",width:120},
+    {field:"match_type",headerName:"일치 방식",width:120,valueFormatter:({value})=>matchTypeLabels[value]||value},
     {field:"classification",headerName:"분류",minWidth:140,valueFormatter:({value})=>complianceLabels[value]},
     {field:"source_name",headerName:"출처",minWidth:180,flex:1},
     {headerName:"관리",width:100,filter:false,sortable:false,cellRenderer:({data})=><button className="danger-button grid-action" onClick={()=>remove(data.id)}><BtnLabel icon="trash">삭제</BtnLabel></button>},
@@ -1957,7 +1970,7 @@ function App() {
     if(assetFilter==="stale")return Date.now()-new Date(a.last_seen_at).getTime()>7*86400000;
     return true;
   }),[assets,assetFilter]);
-  if(user===undefined)return <div className="splash" role="status">AssetFlow · 접속 확인 중</div>;
+  if(user===undefined)return <div className="splash" role="status">AssetFlow | IT 자산관리 운영센터 · 접속 확인 중</div>;
   if(!user)return <Login onLogin={async body=>{try{setUser(await api("/api/v1/auth/me"));}catch{setUser(body);}}}/>;
   if(user.otpSetupRequired)return <OtpSetupGate me={user} kit={{api,BtnLabel,Core16Icon,LogoMark}}
     onDone={async()=>{try{setUser(await api("/api/v1/auth/me"));}catch{setUser(null);}}}

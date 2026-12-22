@@ -359,14 +359,9 @@ h2 {
 .compliance-summary article {
   background: var(--neutral-100);
   border: 1px solid var(--neutral-93);
-  border-left: 3px solid var(--indigo-45);
   gap: 3px;
   padding: 15px;
   display: grid;
-}
-
-.compliance-summary article.danger {
-  border-left-color: var(--orange-51);
 }
 
 .compliance-summary b {
@@ -3993,12 +3988,6 @@ html, body, #root, button, input, select, textarea, .ag-root-wrapper, .ag-popup,
   padding: 6px 8px;
 }
 
-.compliance-summary small {
-  font-weight: 600;
-  color: var(--indigo-36-2) !important;
-  font-size: var(--fs-12) !important;
-}
-
 .audit-ok {
   color: var(--green-45);
   border-top: 1px solid var(--neutral-93);
@@ -5395,9 +5384,6 @@ main > section.panel.table { margin: 0 var(--space-6) var(--space-5) !important;
 .stats article strong { font-size: var(--fs-24) !important; line-height: 1.2 !important; }
 .dashboard-insights { margin: var(--space-3) 0 var(--space-4) !important; gap: var(--space-4) !important; }
 .dashboard-insights > div { padding: var(--space-2) var(--space-5) !important; }
-.compliance-summary { gap: var(--space-3) !important; margin-bottom: var(--space-4) !important; }
-.compliance-summary article { padding: var(--space-4) var(--space-5) !important; gap: 2px !important; }
-.compliance-summary b { font-size: var(--fs-20) !important; line-height: 1.2; }
 .peripheral-page .detail-sections, .compliance-page .detail-sections { padding: var(--space-3) var(--space-5) !important; margin-bottom: var(--space-3) !important; }
 .peripheral-page .detail-sections button { min-height: 32px !important; padding: 4px 12px !important; }
 .panel-heading, .title { padding: var(--space-4) var(--space-6) !important; }

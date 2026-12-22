@@ -207,6 +207,6 @@ export default function ItEquipment({ kit }) {
     </article>}
 
     <article className="panel table"><div className="panel-heading"><div><h2>장비 목록</h2><p>장비 정보를 검색·정렬하고 수정할 수 있습니다. 유지보수 종료일이 지났거나 90일 이내이면 색으로 표시합니다.</p></div></div>
-      <DataGrid label="IT 장비 목록" loading={loading} rows={rows} columns={columns} pageSize={20} className="equipment-grid" empty="등록된 IT 장비가 없습니다. '장비 등록' 또는 'CSV 가져오기'로 추가하세요." /></article>
+      <DataGrid label="IT 장비 목록" loading={loading} rows={rows} columns={columns} pageSize={20} className="equipment-grid" emptyAction={<><button className="primary" onClick={() => { setReport(null); setForm({ ...EMPTY, category: "SERVER", status: "IN_USE" }); }}><BtnLabel icon="plus">장비 등록</BtnLabel></button><button onClick={() => fileRef.current?.click()} disabled={busy}><BtnLabel icon="upload">CSV 가져오기</BtnLabel></button></>} empty="등록된 IT 장비가 없습니다. '장비 등록' 또는 'CSV 가져오기'로 추가하세요." /></article>
   </section>;
 }
