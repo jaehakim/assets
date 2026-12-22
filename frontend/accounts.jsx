@@ -101,7 +101,7 @@ export default function AdminAccounts({ kit }) {
     { field: "totp_enabled", headerName: "OTP", width: 110, cellRenderer: ({ value }) => <StatusBadge tone={value ? "ok" : "warn"} icon={value ? "shield" : "alert"}>{value ? "사용" : "미설정"}</StatusBadge> },
     { field: "last_login_at", headerName: "마지막 로그인", minWidth: 170, valueFormatter: ({ value }) => when(value) },
     { field: "created_by", headerName: "생성자", width: 110, valueFormatter: ({ value }) => value || "-" },
-    { headerName: "관리", colId: "actions", headerClass: "no-trigger", minWidth: 420, filter: false, sortable: false, pinned: "right", cellRenderer: ({ data: r }) => <span className="row-actions">
+    { headerName: "관리", colId: "actions", headerClass: "no-trigger", width: 440, minWidth: 440, filter: false, sortable: false, pinned: "right", cellRenderer: ({ data: r }) => <span className="row-actions">
       <button className="grid-action" onClick={() => setReset({ id: r.id, username: r.username, password: "" })}><BtnLabel icon="lock">비밀번호</BtnLabel></button>
       {r.locked && <button className="grid-action" onClick={() => act(() => post(`/api/v1/admin/accounts/${r.id}/unlock`), "잠금을 해제했습니다.")}><BtnLabel icon="unlock">잠금 해제</BtnLabel></button>}
       {r.totp_enabled && !isSelf(r) && <button className="grid-action" onClick={() => confirm(`'${r.username}'의 OTP를 초기화할까요? 해당 관리자는 다시 등록해야 합니다.`) && act(() => post(`/api/v1/admin/accounts/${r.id}/totp-reset`), "OTP를 초기화했습니다.")}><BtnLabel icon="shield">OTP 초기화</BtnLabel></button>}
