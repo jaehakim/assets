@@ -70,11 +70,16 @@ try {
     [IO.File]::WriteAllText($login, (@{ username = $AdminUser; password = $AdminPassword } | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
     [IO.File]::WriteAllText($hdr, "X-Update-Token: $UpdateToken", (New-Object Text.UTF8Encoding $false))
     [IO.File]::WriteAllText($notes, $Notes, (New-Object Text.UTF8Encoding $false))
-    $code = & curl.exe -sS -o NUL -w '%{http_code}' -c $jar -H 'Content-Type: application/json' --data-binary "@$login" "$ApiUrl/api/v1/auth/login"
+    # Git for Windows 의 curl(PATH 앞쪽에 있을 수 있음)은 `name=<파일` 형식을 다르게 해석해 노트에 파일 경로가 저장되었다(0.3.3~0.3.5).
+    # 항상 Windows 기본 curl 을 쓰고, 임시 폴더로 이동해 상대 경로로 읽게 한다.
+    $curl = Join-Path $env:SystemRoot 'System32\curl.exe'; if (-not (Test-Path $curl)) { $curl = 'curl.exe' }
+    Push-Location $tmp
+    $code = & $curl -sS -o NUL -w '%{http_code}' -c $jar -H 'Content-Type: application/json' --data-binary "@$login" "$ApiUrl/api/v1/auth/login"
     if ($code -ne '200') { throw "관리자 로그인 실패 (HTTP $code)" }
-    $resp = & curl.exe -sS -b $jar -H "@$hdr" -F "version=$Version" -F "releaseNotes=<$notes" -F "file=@$exe;type=application/octet-stream" -w "`nHTTP %{http_code}" "$ApiUrl/api/v1/admin/agent-releases"
+    $resp = & $curl -sS -b $jar -H "@$hdr" -F "version=$Version" -F "releaseNotes=<notes.txt" -F "file=@$exe;type=application/octet-stream" -w "`nHTTP %{http_code}" "$ApiUrl/api/v1/admin/agent-releases"
+    Pop-Location
     Write-Host $resp
     if (($resp | Out-String) -notmatch 'HTTP 200') { throw '릴리스 등록 실패 (위 응답 확인: 401=업데이트 토큰, 409=이미 있는 버전, 400=버전이 최신보다 낮음/노트 누락)' }
     Write-Host "등록 완료. 설치는 PC에서:  irm $ApiUrl/install.ps1 | iex   (기존 설치 PC는 5분 내 자동 업데이트)"
 }
-finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; $AdminPassword = $null; $UpdateToken = $null }
+finally { Pop-Location -ErrorAction SilentlyContinue; Set-Location $agentDir; Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue; $AdminPassword = $null; $UpdateToken = $null }

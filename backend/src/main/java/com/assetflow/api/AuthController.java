@@ -75,6 +75,12 @@ public class AuthController {
     SecurityContextHolder.setContext(c);
     new HttpSessionSecurityContextRepository().saveContext(c, req, res);
     security.info("LOGIN_SUCCESS user={} ip={} otp={}", a.getName(), req.getRemoteAddr(), account.totpEnabled());
+    // OTP 필수 계정이 아직 OTP를 설정하지 않았다면 세션을 '설정 대기' 상태로 제한한다(OtpSetupGuardFilter가 다른 API를 막는다).
+    if (account.otpSetupPending()) {
+      req.getSession().setAttribute(OtpSetupGuardFilter.PENDING, Boolean.TRUE);
+      security.info("LOGIN_OTP_SETUP_REQUIRED user={} ip={}", a.getName(), req.getRemoteAddr());
+      return ResponseEntity.ok(Map.of("username", a.getName(), "otpSetupRequired", true));
+    }
     return ResponseEntity.ok(Map.of("username", a.getName()));
   }
 
@@ -90,7 +96,7 @@ public class AuthController {
     if (a == null) return ResponseEntity.status(401).build();
     var acc = accounts.find(a.getName());
     Map<String, Object> m = new LinkedHashMap<>(); m.put("username", a.getName());
-    acc.ifPresent(x -> { m.put("displayName", x.displayName()); m.put("totpEnabled", x.totpEnabled()); m.put("recoveryRemaining", x.totpEnabled() ? accounts.recoveryRemaining(x.id()) : 0); });
+    acc.ifPresent(x -> { m.put("displayName", x.displayName()); m.put("totpEnabled", x.totpEnabled()); m.put("recoveryRemaining", x.totpEnabled() ? accounts.recoveryRemaining(x.id()) : 0); m.put("otpSetupRequired", x.otpSetupPending()); });
     return ResponseEntity.ok(m);
   }
 
@@ -104,9 +110,13 @@ public class AuthController {
   }
 
   @PostMapping("/totp/enable")
-  public ResponseEntity<?> totpEnable(@Valid @RequestBody Code x, Authentication a) {
+  public ResponseEntity<?> totpEnable(@Valid @RequestBody Code x, Authentication a, HttpServletRequest req) {
     var acc = accounts.find(a.getName()).orElseThrow();
-    try { List<String> codes = accounts.enableTotp(acc, x.code()); return ResponseEntity.ok(Map.of("recoveryCodes", codes)); }
+    try {
+      List<String> codes = accounts.enableTotp(acc, x.code());
+      var s = req.getSession(false); if (s != null) s.removeAttribute(OtpSetupGuardFilter.PENDING); // 설정 완료 → 제한 해제
+      return ResponseEntity.ok(Map.of("recoveryCodes", codes));
+    }
     catch (IllegalArgumentException | IllegalStateException e) { return ResponseEntity.badRequest().body(Map.of("error", e.getMessage())); }
   }
 
@@ -114,6 +124,7 @@ public class AuthController {
   @PostMapping("/totp/disable")
   public ResponseEntity<?> totpDisable(@Valid @RequestBody Code x, Authentication a) {
     var acc = accounts.find(a.getName()).orElseThrow();
+    if (acc.otpRequired()) return ResponseEntity.status(409).body(Map.of("error", "OTP가 필수인 계정은 본인이 해제할 수 없습니다. 분실 시 다른 관리자가 OTP를 초기화하면 다음 로그인에서 다시 설정합니다."));
     try { manager.authenticate(new UsernamePasswordAuthenticationToken(a.getName(), x.password() == null ? "" : x.password())); }
     catch (AuthenticationException e) { return ResponseEntity.badRequest().body(Map.of("error", "비밀번호가 올바르지 않습니다.")); }
     if (acc.totpEnabled() && !accounts.verifyLogin(acc, x.code())) return ResponseEntity.badRequest().body(Map.of("error", "인증 코드가 올바르지 않습니다."));

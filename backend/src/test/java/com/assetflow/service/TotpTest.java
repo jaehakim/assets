@@ -68,7 +68,7 @@ class TotpTest {
 
   @Test @SuppressWarnings("unchecked") void lastEnabledAdminCannotBeDisabledOrDeleted() {
     JdbcTemplate db = mock(JdbcTemplate.class);
-    var acc = new AdminAccountService.Account(7, "boss", null, "h", true, null, false, 0, false);
+    var acc = new AdminAccountService.Account(7, "boss", null, "h", true, null, false, 0, false, false);
     when(db.query(startsWith("SELECT * FROM admin_account WHERE id=?"), any(RowMapper.class), eq(7L))).thenReturn(List.of(acc));
     when(db.queryForObject(startsWith("SELECT count(*) FROM admin_account WHERE enabled"), eq(Integer.class))).thenReturn(1);
     var s = service(db);
@@ -87,5 +87,21 @@ class TotpTest {
     JdbcTemplate db = mock(JdbcTemplate.class);
     when(db.query(anyString(), any(RowMapper.class), anyLong())).thenReturn(List.of());
     assertThrows(NoSuchElementException.class, () -> service(db).resetPassword(99, "Correct-Horse-9-Battery", "x"));
+  }
+
+  @Test @SuppressWarnings("unchecked") void newAccountsRequireOtpSetupOnFirstLogin() {
+    JdbcTemplate db = mock(JdbcTemplate.class);
+    when(db.query(startsWith("SELECT * FROM admin_account WHERE lower(username)"), any(RowMapper.class), anyString())).thenReturn(List.of());
+    when(db.queryForObject(startsWith("INSERT INTO admin_account"), eq(Long.class), any(Object[].class))).thenReturn(5L);
+    service(db).create("newadmin", "Str0ng-Passw0rd!x", "신규", "admin");
+    var sql = org.mockito.ArgumentCaptor.forClass(String.class);
+    verify(db).queryForObject(sql.capture(), eq(Long.class), any(Object[].class));
+    assertTrue(sql.getValue().contains("otp_required") && sql.getValue().contains("TRUE"), "새 계정은 OTP 필수로 생성");
+  }
+
+  @Test void otpSetupPendingOnlyWhenRequiredAndNotYetEnabled() {
+    assertTrue(new AdminAccountService.Account(1, "a", null, "h", true, null, false, 0, false, true).otpSetupPending());
+    assertFalse(new AdminAccountService.Account(1, "a", null, "h", true, "x", true, 0, false, true).otpSetupPending(), "이미 설정함");
+    assertFalse(new AdminAccountService.Account(1, "a", null, "h", true, null, false, 0, false, false).otpSetupPending(), "필수 아님(기존 계정)");
   }
 }

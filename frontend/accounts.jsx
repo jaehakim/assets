@@ -6,9 +6,9 @@ import QRCode from "qrcode";
  * OTP는 사이트별 TOTP(Google Authenticator·Microsoft Authenticator·Authy 호환). 비밀키는 서버에 암호화 저장되고 QR은 브라우저에서만 생성한다.
  * 서버: /api/v1/admin/accounts , /api/v1/auth/{me,totp/*,password}
  */
-const errText = e => { try { return JSON.parse(e.message).error || e.message; } catch { return e.message || "요청에 실패했습니다."; } };
+export const errText = e => { try { return JSON.parse(e.message).error || e.message; } catch { return e.message || "요청에 실패했습니다."; } };
 const when = v => (v ? new Date(v).toLocaleString("ko-KR") : "-");
-const group4 = s => (s || "").replace(/(.{4})/g, "$1 ").trim();
+export const group4 = s => (s || "").replace(/(.{4})/g, "$1 ").trim();
 
 function randomPassword() {
   const sets = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnopqrstuvwxyz", "23456789", "!@#$%^&*-_=+"];
@@ -98,7 +98,7 @@ export default function AdminAccounts({ kit }) {
     { field: "username", headerName: "아이디", minWidth: 150, pinned: "left" },
     { field: "display_name", headerName: "이름/부서", minWidth: 150, valueFormatter: ({ value }) => value || "-" },
     { headerName: "상태", width: 120, valueGetter: ({ data }) => (!data.enabled ? "비활성" : data.locked ? "잠김" : "활성"), cellRenderer: ({ value }) => <StatusBadge tone={{ 활성: "ok", 잠김: "warn", 비활성: "neutral" }[value]}>{value}</StatusBadge> },
-    { field: "totp_enabled", headerName: "OTP", width: 110, cellRenderer: ({ value }) => <StatusBadge tone={value ? "ok" : "warn"} icon={value ? "shield" : "alert"}>{value ? "사용" : "미설정"}</StatusBadge> },
+    { field: "totp_enabled", headerName: "OTP", width: 110, cellRenderer: ({ value, data }) => (!value && (data?.otp_required ?? data?.otpRequired) === true) ? <StatusBadge tone="warn" icon="alert">설정 필요</StatusBadge> : <StatusBadge tone={value ? "ok" : "warn"} icon={value ? "shield" : "alert"}>{value ? "사용" : "미설정"}</StatusBadge> },
     { field: "last_login_at", headerName: "마지막 로그인", minWidth: 170, valueFormatter: ({ value }) => when(value) },
     { field: "created_by", headerName: "생성자", width: 110, valueFormatter: ({ value }) => value || "-" },
     { headerName: "관리", colId: "actions", headerClass: "no-trigger", width: 440, minWidth: 440, filter: false, sortable: false, pinned: "right", cellRenderer: ({ data: r }) => <span className="row-actions">
@@ -160,7 +160,7 @@ export default function AdminAccounts({ kit }) {
       </article>
 
       <article className="panel">
-        <div className="panel-heading"><div><h2>관리자 계정 추가</h2><p>아이디는 영문·숫자·._- 3~32자, 비밀번호는 12자 이상(3종 이상 문자)입니다.</p></div></div>
+        <div className="panel-heading"><div><h2>관리자 계정 추가</h2><p>아이디는 영문·숫자·._- 3~32자, 비밀번호는 12자 이상(3종 이상 문자)입니다.</p><p className="otp-required-note">새 계정은 첫 로그인 시 Google OTP 설정이 필수입니다.</p></div></div>
         <form className="account-form" onSubmit={create}>
           <label>아이디 *<input value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} required maxLength={32} autoComplete="off" /></label>
           <label>이름 / 부서<input value={form.displayName} onChange={e => setForm({ ...form, displayName: e.target.value })} maxLength={100} autoComplete="off" /></label>

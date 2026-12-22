@@ -29,7 +29,10 @@ public class AdminAccountService implements UserDetailsService, ApplicationRunne
   private static final String RC_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
   public record Account(long id, String username, String displayName, String passwordHash, boolean enabled, String totpSecretEnc,
-      boolean totpEnabled, long lastTotpStep, boolean locked) {}
+      boolean totpEnabled, long lastTotpStep, boolean locked, boolean otpRequired) {
+    /** 첫 로그인에서 OTP 설정을 끝내야 하는 상태(필수인데 아직 켜지 않음). */
+    public boolean otpSetupPending() { return otpRequired && !totpEnabled; }
+  }
 
   private final JdbcTemplate db; private final PasswordEncoder encoder; private final TotpCrypto crypto;
   private final String seedUser, seedPassword; private final SecureRandom random = new SecureRandom();
@@ -51,7 +54,7 @@ public class AdminAccountService implements UserDetailsService, ApplicationRunne
   private static Account map(java.sql.ResultSet r) throws java.sql.SQLException {
     java.sql.Timestamp lock = r.getTimestamp("locked_until");
     return new Account(r.getLong("id"), r.getString("username"), r.getString("display_name"), r.getString("password_hash"), r.getBoolean("enabled"),
-        r.getString("totp_secret_enc"), r.getBoolean("totp_enabled"), r.getLong("last_totp_step"), lock != null && lock.getTime() > System.currentTimeMillis());
+        r.getString("totp_secret_enc"), r.getBoolean("totp_enabled"), r.getLong("last_totp_step"), lock != null && lock.getTime() > System.currentTimeMillis(), r.getBoolean("otp_required"));
   }
   public Optional<Account> find(String username) {
     if (username == null) return Optional.empty();
@@ -66,7 +69,7 @@ public class AdminAccountService implements UserDetailsService, ApplicationRunne
   }
 
   public List<Map<String, Object>> list() {
-    return db.queryForList("SELECT id,username,display_name,enabled,totp_enabled,(locked_until IS NOT NULL AND locked_until>now()) AS locked,failed_count,last_login_at,created_by,created_at FROM admin_account ORDER BY id");
+    return db.queryForList("SELECT id,username,display_name,enabled,totp_enabled,otp_required,(locked_until IS NOT NULL AND locked_until>now()) AS locked,failed_count,last_login_at,created_by,created_at FROM admin_account ORDER BY id");
   }
   public int enabledCount() { Integer n = db.queryForObject("SELECT count(*) FROM admin_account WHERE enabled", Integer.class); return n == null ? 0 : n; }
 
@@ -85,7 +88,7 @@ public class AdminAccountService implements UserDetailsService, ApplicationRunne
     if (username == null || !USERNAME.matcher(username).matches()) throw new IllegalArgumentException("아이디는 영문·숫자·._- 3~32자여야 합니다.");
     String p = passwordProblem(username, password); if (p != null) throw new IllegalArgumentException(p);
     if (find(username).isPresent()) throw new IllegalStateException("이미 사용 중인 아이디입니다.");
-    Long id = db.queryForObject("INSERT INTO admin_account(username,display_name,password_hash,created_by) VALUES(?,?,?,?) RETURNING id", Long.class,
+    Long id = db.queryForObject("INSERT INTO admin_account(username,display_name,password_hash,created_by,otp_required) VALUES(?,?,?,?,TRUE) RETURNING id", Long.class,
         username, blank(displayName), encoder.encode(password), by);
     security.info("ADMIN_ACCOUNT_CREATED user={} by={}", AuthSafe.log(username), AuthSafe.log(by));
     return id;
@@ -95,6 +98,12 @@ public class AdminAccountService implements UserDetailsService, ApplicationRunne
     if (enabled != null && !enabled && a.enabled() && enabledCount() <= 1) throw new IllegalStateException("마지막 활성 관리자는 비활성화할 수 없습니다.");
     db.update("UPDATE admin_account SET display_name=COALESCE(?,display_name),enabled=COALESCE(?,enabled),updated_at=now() WHERE id=?", blank(displayName), enabled, id);
     security.info("ADMIN_ACCOUNT_UPDATED user={} enabled={} by={}", AuthSafe.log(a.username()), enabled, AuthSafe.log(by));
+  }
+  /** 새 계정은 항상 필수. 기존 계정에 대해 관리자가 켜거나 끌 수 있다(끄면 이후 로그인부터 선택 사항). */
+  public void setOtpRequired(long id, boolean required, String by) {
+    Account a = findById(id).orElseThrow(() -> new NoSuchElementException("계정을 찾을 수 없습니다."));
+    db.update("UPDATE admin_account SET otp_required=?,updated_at=now() WHERE id=?", required, id);
+    security.info("ADMIN_OTP_REQUIRED user={} required={} by={}", AuthSafe.log(a.username()), required, AuthSafe.log(by));
   }
   public void resetPassword(long id, String password, String by) {
     Account a = findById(id).orElseThrow(() -> new NoSuchElementException("계정을 찾을 수 없습니다."));

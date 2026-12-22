@@ -7,6 +7,7 @@ import mermaid from "mermaid";
 import { SideNav } from "./sidenav.jsx";
 import ItEquipment from "./equipment.jsx";
 import AdminAccounts from "./accounts.jsx";
+import OtpSetupGate from "./otp-gate.jsx";
 import NetworkDevices from "./network.jsx";
 import ExtraGuides from "./guide-extra.jsx";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
@@ -291,6 +292,14 @@ async function api(url, options = {}) {
   });
   if (r.status === 401)
     throw Object.assign(new Error("unauthorized"), { status: 401 });
+  if (r.status === 403) {
+    // OTP 설정 전 제한 세션: 어떤 호출이든 OTP 설정 게이트로 전환한다.
+    const text = await r.text();
+    let code = "";
+    try { code = JSON.parse(text).error; } catch { /* JSON 아님 */ }
+    if (code === "otp_setup_required") window.dispatchEvent(new Event("otp-setup-required"));
+    throw Object.assign(new Error(text || "HTTP 403"), { status: 403 });
+  }
   if (!r.ok) throw new Error((await r.text()) || `HTTP ${r.status}`);
   return r.status === 204 ? null : r.json();
 }
@@ -1932,6 +1941,7 @@ function App() {
     return()=>{document.removeEventListener("keydown",key);if(main)main.inert=false;menuTrigger.current?.focus();};
   },[mobileMenu]);
   useEffect(()=>{api("/api/v1/auth/me").then(setUser).catch(()=>setUser(null));},[]);
+  useEffect(()=>{const gate=()=>setUser(u=>u&&!u.otpSetupRequired?{...u,otpSetupRequired:true}:u);window.addEventListener("otp-setup-required",gate);return()=>window.removeEventListener("otp-setup-required",gate);},[]);
   async function load() {
     setLoading(true);
     try {
@@ -1940,7 +1950,7 @@ function App() {
     } catch(e) { if(e.status===401)setUser(null);else setLoadError("자산 데이터를 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요."); }
     finally {setLoading(false);}
   }
-  useEffect(()=>{if(user)load();},[user]);
+  useEffect(()=>{if(user&&!user.otpSetupRequired)load();},[user]);
   const filtered=useMemo(()=>assets.filter(a=>{
     if(assetFilter==="bitlocker")return a.bitlocker_enabled !== true;
     if(assetFilter==="antivirus")return a.antivirus_status !== "Healthy";
@@ -1948,7 +1958,10 @@ function App() {
     return true;
   }),[assets,assetFilter]);
   if(user===undefined)return <div className="splash" role="status">AssetFlow · 접속 확인 중</div>;
-  if(!user)return <Login onLogin={setUser}/>;
+  if(!user)return <Login onLogin={async body=>{try{setUser(await api("/api/v1/auth/me"));}catch{setUser(body);}}}/>;
+  if(user.otpSetupRequired)return <OtpSetupGate me={user} kit={{api,BtnLabel,Core16Icon,LogoMark}}
+    onDone={async()=>{try{setUser(await api("/api/v1/auth/me"));}catch{setUser(null);}}}
+    onLogout={async()=>{try{await api("/api/v1/auth/logout",{method:"POST"});}catch{/* 세션이 이미 없어도 로그인 화면으로 */}setUser(null);}}/>;
   async function logout(){try{await api("/api/v1/auth/logout",{method:"POST"});setUser(null);}catch{setLoadError("로그아웃에 실패했습니다. 다시 시도하세요.");}}
   function openWorkspace(name){navigate({view:name,asset:null});setMobileMenu(false);}
   function closeWorkspace(name){if(openTabs.length===1)return;const index=openTabs.indexOf(name);const next=openTabs.filter(tab=>tab!==name);setOpenTabs(next);if(active===name)navigate({view:next[Math.max(0,index-1)],asset:null});}

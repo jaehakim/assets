@@ -23,6 +23,7 @@ public class SecurityConfig {
             .requestMatchers("/actuator/health/**").permitAll()
             // CR-002: 릴리스 업로드는 관리자 세션 + X-Update-Token 동시 요구 (permitAll 제거)
             .anyRequest().authenticated())
+        .addFilterBefore(new com.assetflow.api.OtpSetupGuardFilter(), org.springframework.security.web.access.intercept.AuthorizationFilter.class)
         .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
         .build();
   }

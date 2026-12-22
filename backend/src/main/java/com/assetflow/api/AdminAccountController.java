@@ -20,7 +20,7 @@ public class AdminAccountController {
   public AdminAccountController(AdminAccountService accounts) { this.accounts = accounts; }
 
   public record Create(@NotBlank @Size(max = 64) String username, @NotBlank @Size(max = 128) String password, @Size(max = 100) String displayName) {}
-  public record Update(@Size(max = 100) String displayName, Boolean enabled) {}
+  public record Update(@Size(max = 100) String displayName, Boolean enabled, Boolean otpRequired) {}
   public record Reset(@NotBlank @Size(max = 128) String password) {}
 
   @GetMapping public List<Map<String, Object>> list() { return accounts.list(); }
@@ -31,7 +31,7 @@ public class AdminAccountController {
   @PutMapping("/{id}")
   public ResponseEntity<?> update(@PathVariable long id, @Valid @RequestBody Update x, Authentication a) {
     if (x.enabled() != null && !x.enabled() && isSelf(id, a)) return ResponseEntity.status(409).body(Map.of("error", "본인 계정은 비활성화할 수 없습니다."));
-    return run(() -> { accounts.update(id, x.displayName(), x.enabled(), a.getName()); return Map.of("status", "updated"); });
+    return run(() -> { accounts.update(id, x.displayName(), x.enabled(), a.getName()); if (x.otpRequired() != null) accounts.setOtpRequired(id, x.otpRequired(), a.getName()); return Map.of("status", "updated"); });
   }
 
   @PostMapping("/{id}/reset-password")
