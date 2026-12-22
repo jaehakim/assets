@@ -21,9 +21,15 @@ public sealed class UpdateService(AgentClient client, ILogger<UpdateService> log
     /// <summary>Seconds the downloaded file must survive untouched before it replaces the running version (antivirus quarantine/lock probe).</summary>
     public const int QuarantineProbeSeconds = 20;
 
+    /// <summary>
+    /// 0.3.4: the update helper (cmd) checks this file with <c>findstr /l /x</c>, which does NOT match a last line that has no line break.
+    /// 0.3.1-0.3.3 wrote the bare version, so every automatic update was rolled back after 180 s. Always end with CRLF.
+    /// </summary>
+    public static string StartedMarkerContent(string version) => version + "\r\n";
+
     public static void MarkStarted(ILogger log)
     {
-        try { File.WriteAllText(StartedPath, AgentClient.Version); }
+        try { File.WriteAllText(StartedPath, StartedMarkerContent(AgentClient.Version)); }
         catch (Exception e) { log.LogWarning(e, "Could not write the startup marker {Path}", StartedPath); }
     }
 

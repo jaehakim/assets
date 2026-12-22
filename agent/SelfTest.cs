@@ -52,6 +52,19 @@ internal static class SelfTest
             var r = JsonSerializer.Deserialize<AgentRelease>("""{"version":"9.9.9","sha256":"AB","size":1,"downloadUrl":"x"}""", new JsonSerializerOptions(JsonSerializerDefaults.Web));
             return r?.Version ?? throw new InvalidOperationException("null");
         });
+        // 자동 업데이트 도우미(cmd)와 같은 판정(findstr /l /x)으로 시작 마커를 읽을 수 있어야 한다 (0.3.1~0.3.3 롤백 버그 회귀 방지)
+        Step("update-marker", () =>
+        {
+            var f = Path.Combine(Path.GetTempPath(), "assetflow-marker-" + Guid.NewGuid().ToString("N") + ".txt");
+            try
+            {
+                File.WriteAllText(f, UpdateService.StartedMarkerContent(AgentClient.Version));
+                using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c findstr /l /x /c:\"{AgentClient.Version}\" \"{f}\" >nul 2>&1") { CreateNoWindow = true, UseShellExecute = false })!;
+                p.WaitForExit(10000);
+                return p.ExitCode == 0 ? "findstr /x 일치" : throw new InvalidOperationException("업데이트 도우미가 시작 마커를 인식하지 못함(롤백됨)");
+            }
+            finally { try { File.Delete(f); } catch { } }
+        });
         Step("host", () => { using var host = Host.CreateApplicationBuilder([]).Build(); return "DI ok"; });
         Console.WriteLine(failed == 0 ? "RESULT PASS" : $"RESULT FAIL ({failed})");
         return failed == 0 ? 0 : 1;
