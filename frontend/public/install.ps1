@@ -224,5 +224,9 @@ finally {
     if (Test-Path -LiteralPath $Tmp) { Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
 if ($exit -ne 0 -and -not $Silent) { Write-Host "Failed (exit $exit). Log: $LogFile" -ForegroundColor Red }
-if ($MyInvocation.InvocationName -ne '.' -and ($Silent -or $PSCommandPath)) { exit $exit }
+# `exit` would close the user's own terminal when this runs through `irm | iex`, so it is used only for files and for
+# non-interactive hosts (GPO / Intune / SCCM / -Command / -NonInteractive), where the caller needs the exit code.
+$cmdline = [Environment]::GetCommandLineArgs() -join ' '
+$nonInteractive = $PSCommandPath -or -not [Environment]::UserInteractive -or ($cmdline -match '(?i)\s-(NonInteractive|Command|c|EncodedCommand|File)\b')
 $global:LASTEXITCODE = $exit
+if ($nonInteractive) { exit $exit }
