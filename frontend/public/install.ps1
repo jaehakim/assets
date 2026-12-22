@@ -19,6 +19,7 @@
 .PARAMETER Silent     No prompts / no pause. Env: ASSETFLOW_SILENT=1. Output goes to the log file only (plus exit code).
 .PARAMETER DryRun     Validate OS, admin, server reachability and token format only. Nothing is registered or changed.
 .PARAMETER SkipAvProbe  Skip the 20 s antivirus quarantine probe (mass deployment with a pre-approved hash).
+.PARAMETER NoPopup    Do not show message boxes (interactive runs show one when administrator rights or a user action are needed, and at the end).
 .PARAMETER Force      Reinstall (new device identity) even when a healthy Agent is already running. Default: leave it untouched (exit 0),
                      which makes repeated GPO/Intune runs safe.
 
@@ -32,6 +33,7 @@ param(
     [switch]$Silent = ($env:ASSETFLOW_SILENT -in @('1', 'true', 'yes')),
     [switch]$DryRun,
     [switch]$SkipAvProbe,
+    [switch]$NoPopup,
     [switch]$Force
 )
 
@@ -41,49 +43,85 @@ $ProgressPreference = 'SilentlyContinue'   # Windows PowerShell 5.1: progress re
 
 $ServiceName = 'AssetFlowAgent'
 $shownAgentId = ''
+$script:Elevated = $false
 $InstallDir = Join-Path $env:ProgramFiles 'AssetFlow\Agent'
 $ExePath = Join-Path $InstallDir 'AssetFlow.Agent.exe'
 $DataDir = Join-Path $env:ProgramData 'AssetFlow'
 $LogFile = Join-Path $env:TEMP ('AssetFlow.Install.{0:yyyyMMdd-HHmmss}.log' -f (Get-Date))
 $Tmp = Join-Path $env:TEMP ('AssetFlow.Install.' + [guid]::NewGuid().ToString('N'))
 
+# Console look: emoji on Windows Terminal / VS Code / PowerShell 7, plain [ OK ] tags on the legacy console host.
+# Emoji are built from code points so this file stays plain text.
+$script:UseEmoji = [bool]($env:WT_SESSION -or $env:TERM_PROGRAM -or $PSVersionTable.PSVersion.Major -ge 7)
+if ($script:UseEmoji -and -not $Silent) { try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { $script:UseEmoji = $false } }
+$IcoCode = @{ ok = 0x2705; fail = 0x274C; warn = 0x26A0; info = 0x1F4AC; pc = 0x1F5A5; net = 0x1F310; down = 0x1F4E5; shield = 0x1F6E1; pkg = 0x1F4E6; rocket = 0x1F680
+    party = 0x1F389; key = 0x1F511; lock = 0x1F512; bulb = 0x1F4A1; hand = 0x1F449; clock = 0x23F3; wrench = 0x1F527; box = 0x1F4CB }
+$IcoText = @{ ok = ' OK '; fail = 'FAIL'; warn = 'WARN'; info = 'INFO'; pc = ' PC '; net = 'NET '; down = ' DL '; shield = 'SEC '; pkg = 'PKG '; rocket = 'RUN '
+    party = 'DONE'; key = 'KEY '; lock = 'ADM '; bulb = 'TIP '; hand = ' => '; clock = '... '; wrench = 'FIX '; box = 'LIST' }
+function Ico([string]$Name) {
+    if ($script:UseEmoji) { $c = $IcoCode[$Name]; if ($c -eq 0x26A0) { return [char]0x26A0 + [char]0xFE0F }; return [char]::ConvertFromUtf32($c) }
+    return '[' + $IcoText[$Name] + ']'
+}
+
 function Write-Log([string]$Message, [string]$Level = 'INFO') {
     $line = '{0:s} {1,-5} {2}' -f (Get-Date), $Level, $Message
     Add-Content -LiteralPath $LogFile -Value $line -Encoding UTF8
     if ($Silent) { return }
     if ($Level -eq 'STEP') {
+        $m = [regex]::Match($Message, '^STEP (\d+/\d+): (.*?)\|(\w+)$')
         Write-Host ''
-        Write-Host ('  ' + ($Message -replace '^STEP (\d+/\d+): ', '[$1] ')) -ForegroundColor Cyan
+        Write-Host ('  {0} [{1}] {2}' -f (Ico $m.Groups[3].Value), $m.Groups[1].Value, $m.Groups[2].Value) -ForegroundColor Cyan
         return
     }
     if ($Message -like 'AssetFlow Agent installer |*') { return }
-    $color = 'Gray'; $tag = '     '
-    if ($Level -eq 'ERROR') { $color = 'Red'; $tag = ' ERR ' } elseif ($Level -eq 'WARN') { $color = 'Yellow'; $tag = ' WARN' }
-    elseif ($Message -match '^check PASS') { $color = 'Green'; $tag = '  OK ' }
-    elseif ($Message -match '^check WARN') { $color = 'Yellow'; $tag = ' WARN' }
-    elseif ($Message -match '^check FAIL') { $color = 'Red'; $tag = ' FAIL' }
-    elseif ($Message -match '^OK:') { $color = 'Green'; $tag = '  OK ' }
+    $color = 'Gray'; $ico = 'info'
+    if ($Level -eq 'ERROR') { $color = 'Red'; $ico = 'fail' } elseif ($Level -eq 'WARN') { $color = 'Yellow'; $ico = 'warn' }
+    elseif ($Message -match '^check PASS') { $color = 'Green'; $ico = 'ok' }
+    elseif ($Message -match '^check WARN') { $color = 'Yellow'; $ico = 'warn' }
+    elseif ($Message -match '^check FAIL') { $color = 'Red'; $ico = 'fail' }
+    elseif ($Message -match '^OK:') { $color = 'Green'; $ico = 'ok' }
     $text = $Message -replace '^check (PASS|WARN|FAIL)\s+', ''
-    Write-Host ('      {0:HH:mm:ss} [' -f (Get-Date)) -NoNewline -ForegroundColor DarkGray
-    Write-Host $tag -NoNewline -ForegroundColor $color
-    Write-Host ('] ' + $text) -ForegroundColor $(if ($color -eq 'Gray') { 'Gray' } else { $color })
+    Write-Host ('      {0:HH:mm:ss} ' -f (Get-Date)) -NoNewline -ForegroundColor DarkGray
+    Write-Host ((Ico $ico) + ' ' + $text) -ForegroundColor $color
 }
 
 $script:StepNo = 0; $script:StepTotal = 6
-function Write-Step([string]$Title) {
+function Write-Step([string]$Title, [string]$Icon = 'info') {
     $script:StepNo++
-    Write-Log ('STEP {0}/{1}: {2}' -f $script:StepNo, $script:StepTotal, $Title) 'STEP'
+    Write-Log ('STEP {0}/{1}: {2}|{3}' -f $script:StepNo, $script:StepTotal, $Title, $Icon) 'STEP'
 }
+
+# Message box for things the user must act on (interactive runs only; never in -Silent / GPO runs).
+function Show-Popup([string]$Title, [string]$Text, [string]$Kind = 'Information') {
+    if ($Silent -or $NoPopup -or -not [Environment]::UserInteractive) { return }
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        [void][Windows.Forms.MessageBox]::Show($Text, $Title, 'OK', $Kind, 'Button1', 'DefaultDesktopOnly')
+    } catch { }
+}
+function Write-Notice([string]$IconName, [string]$Color, [string[]]$Lines) {
+    if ($Silent) { return }
+    Write-Host ''
+    for ($i = 0; $i -lt $Lines.Count; $i++) {
+        $prefix = if ($i -eq 0) { (Ico $IconName) + ' ' } else { '     ' }
+        Write-Host ('  ' + $prefix + $Lines[$i]) -ForegroundColor $(if ($i -eq 0) { $Color } else { 'Gray' })
+    }
+}
+
 function Write-Banner {
     if ($Silent) { return }
-    $bar = '=' * 62
+    $bar = '=' * 64
     Write-Host ''
     Write-Host $bar -ForegroundColor DarkCyan
-    Write-Host '   AssetFlow Agent Setup' -ForegroundColor Cyan
-    Write-Host ('   Server : {0}' -f $ApiUrl) -ForegroundColor Gray
-    Write-Host ('   PC     : {0}   User: {1}' -f $env:COMPUTERNAME, $env:USERNAME) -ForegroundColor Gray
-    Write-Host ('   Log    : {0}' -f $LogFile) -ForegroundColor DarkGray
+    Write-Host ('  {0}  AssetFlow Agent 설치' -f (Ico 'rocket')) -ForegroundColor Cyan
+    Write-Host ('  {0} 서버 : {1}' -f (Ico 'net'), $ApiUrl) -ForegroundColor Gray
+    Write-Host ('  {0} PC   : {1}   사용자: {2}' -f (Ico 'pc'), $env:COMPUTERNAME, $env:USERNAME) -ForegroundColor Gray
+    Write-Host ('  {0} 로그 : {1}' -f (Ico 'box'), $LogFile) -ForegroundColor DarkGray
     Write-Host $bar -ForegroundColor DarkCyan
+    Write-Notice 'bulb' 'Yellow' @('설치 중 안내 (약 1~2분 소요)',
+        '- 설치가 끝날 때까지 이 창을 닫지 마세요.',
+        '- 보안(백신) 프로그램 알림이 뜨면 "허용" 또는 "예외 추가"를 선택하세요.',
+        '- "사용자 계정 컨트롤(UAC)" 창이 뜨면 "예"를 누르세요.')
 }
 function Show-Bar([string]$Label, [double]$Done, [double]$Total, [string]$Suffix = '') {
     if ($Silent) { return }
@@ -101,11 +139,11 @@ function Save-Download([string]$Uri, [hashtable]$Headers, [string]$OutFile, [lon
         while (-not $task.IsCompleted) {
             $got = if (Test-Path -LiteralPath $OutFile) { (Get-Item -LiteralPath $OutFile).Length } else { 0 }
             $sec = [math]::Max(0.1, ((Get-Date) - $t0).TotalSeconds)
-            Show-Bar 'download' $got $Size ('{0:N1}/{1:N1} MB  {2:N1} MB/s' -f ($got / 1MB), ($Size / 1MB), ($got / 1MB / $sec))
+            Show-Bar '다운로드' $got $Size ('{0:N1}/{1:N1} MB  {2:N1} MB/s' -f ($got / 1MB), ($Size / 1MB), ($got / 1MB / $sec))
             Start-Sleep -Milliseconds 200
         }
         if ($task.IsFaulted) { throw $task.Exception.InnerException }
-        Show-Bar 'download' $Size $Size ('{0:N1} MB  done' -f ($Size / 1MB))
+        Show-Bar '다운로드' $Size $Size ('{0:N1} MB  완료' -f ($Size / 1MB))
         Write-Host ''
     } finally { $wc.Dispose() }
 }
@@ -125,6 +163,10 @@ function Test-Admin {
 }
 
 function Read-SecretToken {
+    Write-Notice 'key' 'Yellow' @('등록 토큰이 필요합니다.',
+        '관리자(IT 담당자)에게 받은 "에이전트 등록 토큰"을 붙여넣고 Enter를 누르세요.',
+        '(입력한 글자는 화면에 표시되지 않습니다. 토큰은 서버 설정 또는 관리자 콘솔에서 확인할 수 있습니다.)')
+    Show-Popup 'AssetFlow Agent 설치' "등록 토큰 입력이 필요합니다.`n`n[확인]을 누른 뒤 PowerShell 창에 등록 토큰을 붙여넣고 Enter를 누르세요.`n(입력 글자는 화면에 보이지 않습니다.)" 'Information'
     $secure = Read-Host 'AssetFlow registration token' -AsSecureString
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
     try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
@@ -148,8 +190,26 @@ try {
     $ApiUrl = $ApiUrl.Trim().TrimEnd('/')
     Write-Banner
     Write-Log "AssetFlow Agent installer | api=$ApiUrl silent=$([bool]$Silent) dryRun=$([bool]$DryRun) log=$LogFile"
-    Write-Step 'Checking this PC'
-    if (-not (Test-Admin)) { Stop-Install 2 'Run this from an elevated (Administrator) PowerShell.' }
+    Write-Step 'PC 환경 확인' 'pc'
+    if (-not (Test-Admin)) {
+        if ($Silent -or $DryRun) { Stop-Install 2 'Run this from an elevated (Administrator) PowerShell.' }
+        Write-Notice 'lock' 'Yellow' @('관리자 권한이 필요합니다.',
+            '곧 "사용자 계정 컨트롤(UAC)" 창이 나타납니다. 반드시 "예"를 눌러 주세요.',
+            '"아니요"를 누르면 설치되지 않습니다. 새로 열리는 관리자 창에서 설치가 이어집니다.')
+        Write-Log 'not elevated - requesting administrator rights (UAC)' 'WARN'
+        Show-Popup 'AssetFlow Agent 설치' "관리자 권한이 필요합니다.`n`n[확인]을 누르면 '사용자 계정 컨트롤' 창이 나타납니다.`n반드시 [예]를 눌러 주세요. 설치는 새로 열리는 관리자 창에서 계속됩니다." 'Warning'
+        if (-not [string]::IsNullOrWhiteSpace($Token)) { $env:ASSETFLOW_TOKEN = $Token }
+        $env:ASSETFLOW_API_URL = $ApiUrl
+        $ps = if ($PSVersionTable.PSVersion.Major -ge 7) { 'pwsh.exe' } else { 'powershell.exe' }
+        $inner = if ($PSCommandPath) { "& '$PSCommandPath' -ApiUrl '$ApiUrl'" + $(if ($Force) { ' -Force' } else { '' }) + $(if ($SkipAvProbe) { ' -SkipAvProbe' } else { '' }) }
+                 else { "irm '$ApiUrl/install.ps1' | iex" }
+        try { Start-Process -FilePath $ps -Verb RunAs -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-Command', $inner) -ErrorAction Stop }
+        catch { Remove-Item Env:\ASSETFLOW_TOKEN -ErrorAction SilentlyContinue; Stop-Install 2 'Administrator approval (UAC) was cancelled. Run again and choose Yes.' }
+        Remove-Item Env:\ASSETFLOW_TOKEN -ErrorAction SilentlyContinue
+        Write-Log 'an Administrator window was opened - continue the installation there' 
+        $script:Elevated = $true
+        return
+    }
     $os = [Environment]::OSVersion.Version
     if (-not [Environment]::Is64BitOperatingSystem -or $os.Build -lt 14393) { Stop-Install 1 "Requires Windows 10 1607 / Server 2016 or later, x64 (build $($os.Build))." }
     if ($ApiUrl -notmatch '^https://') { Stop-Install 1 'ApiUrl must be https://' }
@@ -159,7 +219,7 @@ try {
     $Token = "$Token".Trim()
     if ($Token.Length -lt 32 -or $Token -eq 'change-me') { Stop-Install 3 'A valid registration token (32+ chars) is required (-Token or ASSETFLOW_TOKEN).' }
 
-    Write-Step 'Connecting to the AssetFlow server'
+    Write-Step '서버 연결 확인' 'net'
     $health = Invoke-Retry { Invoke-RestMethod -Method Get -Uri "$ApiUrl/api/v1/health" -TimeoutSec 15 }
     if ($health.status -ne 'ok') { Stop-Install 6 'Server health check failed.' }
     Write-Log 'server reachable (health ok)'
@@ -182,7 +242,7 @@ try {
     }
 
     # 2) Register and download (nothing on this PC is changed yet)
-    Write-Step 'Registering this PC and downloading the Agent'
+    Write-Step '이 PC 등록 및 Agent 다운로드' 'down'
     New-Item -ItemType Directory -Force $Tmp | Out-Null
     try {
         $body = @{ agentKey = (Get-DeviceKey); hostname = $env:COMPUTERNAME; version = '0.0.0' } | ConvertTo-Json
@@ -197,7 +257,7 @@ try {
     Invoke-Retry { Save-Download $url $auth $file ([long]$rel.size) }
 
     # 3) Pre-install checks (same set as the batch installer / auto-update); a FAIL leaves the PC untouched
-    Write-Step 'Verifying the download (integrity, antivirus, disk space)'
+    Write-Step '다운로드 파일 검증 (무결성 · 백신 · 디스크)' 'shield'
     $checks = New-Object System.Collections.ArrayList
     New-Check $checks 'ADMIN' $true 'elevated installer'
     New-Check $checks 'OS' $true ('Windows build ' + $os.Build)
@@ -213,7 +273,7 @@ try {
     New-Check $checks 'SIGNATURE' $false 'not enforced - SHA-256 integrity instead (CR-001/WP-7)' -Warn
     if (-not $SkipAvProbe) {
         if ($Silent) { Start-Sleep -Seconds 20 }
-        else { for ($i = 1; $i -le 20; $i++) { Show-Bar 'AV scan wait' $i 20 ('{0}s / 20s (checking the file is not quarantined)' -f $i); Start-Sleep -Seconds 1 }; Write-Host '' }
+        else { for ($i = 1; $i -le 20; $i++) { Show-Bar '백신 격리 확인' $i 20 ('{0}초 / 20초  (파일이 격리되지 않는지 확인 중)' -f $i); Start-Sleep -Seconds 1 }; Write-Host '' }
         $ok = $false; $d = 'file missing after 20s (quarantine suspected)'
         try { if (Test-Path -LiteralPath $file) { $ok = ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash -eq $hash); $d = 'file intact after 20s' } } catch { $d = 'file access blocked' }
         New-Check $checks 'AV_PROBE' $ok $d
@@ -234,7 +294,7 @@ try {
     if ($blocked) { Stop-Install 4 'Pre-install checks failed; the existing Agent was not changed.' }
 
     # 4) Replace the installation
-    Write-Step 'Installing files and registering the Windows service'
+    Write-Step '파일 설치 및 Windows 서비스 등록' 'pkg'
     Write-Log $(if ($svc) { "existing installation found - replacing ($kind)" } else { 'new installation' })
     if ($svc) {
         if ($svc.Status -ne 'Stopped') {
@@ -281,22 +341,23 @@ try {
     if ($LASTEXITCODE -ne 0) { Stop-Install 7 'The service did not start.' }
 
     # 5) Wait until the new Agent reports it is up (it writes agent-started.txt); otherwise fail loudly for deployment tools
-    Write-Step 'Starting the Agent and confirming it is running'
+    Write-Step 'Agent 시작 확인' 'rocket'
     $marker = Join-Path $DataDir 'agent-started.txt'; $t0 = Get-Date; $limit = $t0.AddSeconds(90)
-    while (-not (Test-Path -LiteralPath $marker) -and (Get-Date) -lt $limit) { Show-Bar 'starting' ([math]::Min(90, ((Get-Date) - $t0).TotalSeconds)) 90 'waiting for the Agent to report'; Start-Sleep -Seconds 2 }
+    while (-not (Test-Path -LiteralPath $marker) -and (Get-Date) -lt $limit) { Show-Bar 'Agent 시작' ([math]::Min(90, ((Get-Date) - $t0).TotalSeconds)) 90 'Agent 응답 대기 중'; Start-Sleep -Seconds 2 }
     if (-not $Silent) { Write-Host '' }
     if (-not (Test-Path -LiteralPath $marker)) { Stop-Install 7 'The Agent service started but did not report a successful start within 90 s (see %ProgramData%\AssetFlow\logs).' }
     Write-Log ("OK: AssetFlow Agent {0} installed and running ({1}). Post-install checks are reported with the first heartbeat." -f $rel.version, $kind)
     if (-not $Silent) {
-        $bar = '=' * 62
+        $bar = '=' * 64
         Write-Host ''; Write-Host $bar -ForegroundColor Green
-        Write-Host '   INSTALLATION COMPLETE' -ForegroundColor Green
-        Write-Host ('   Agent version : {0}' -f $rel.version) -ForegroundColor Gray
-        Write-Host ('   Service       : {0} ({1})' -f $ServiceName, (Get-Service $ServiceName).Status) -ForegroundColor Gray
-        Write-Host ('   Agent ID      : {0}' -f $shownAgentId) -ForegroundColor Gray
-        Write-Host '   Next          : this PC appears online in the console within 1-2 minutes.' -ForegroundColor Gray
-        Write-Host ('   Log           : {0}' -f $LogFile) -ForegroundColor DarkGray
+        Write-Host ('  {0}  설치가 완료되었습니다' -f (Ico 'party')) -ForegroundColor Green
+        Write-Host ('  {0} Agent 버전 : {1}' -f (Ico 'pkg'), $rel.version) -ForegroundColor Gray
+        Write-Host ('  {0} 서비스     : {1} ({2})' -f (Ico 'ok'), $ServiceName, (Get-Service $ServiceName).Status) -ForegroundColor Gray
+        Write-Host ('  {0} Agent ID   : {1}' -f (Ico 'key'), $shownAgentId) -ForegroundColor Gray
+        Write-Host ('  {0} 다음 단계  : 1~2분 안에 관리 콘솔의 "자산 관리"에 이 PC가 온라인으로 표시됩니다.' -f (Ico 'hand')) -ForegroundColor Gray
+        Write-Host ('  {0} 로그       : {1}' -f (Ico 'box'), $LogFile) -ForegroundColor DarkGray
         Write-Host $bar -ForegroundColor Green; Write-Host ''
+        Show-Popup 'AssetFlow Agent 설치' "설치가 완료되었습니다.`n`nAgent $($rel.version) 실행 중`n1~2분 안에 관리 콘솔에 이 PC가 표시됩니다." 'Information'
     }
 }
 catch [InstallExit] { $exit = $_.Exception.Code; Write-Log $_.Exception.Message 'ERROR' }
@@ -306,13 +367,21 @@ finally {
     if (Test-Path -LiteralPath $Tmp) { Remove-Item -LiteralPath $Tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
 if ($exit -ne 0 -and -not $Silent) {
-    $hint = switch ($exit) { 2 { 'Open PowerShell as Administrator and run again.' } 3 { 'Check the registration token.' } 4 { 'Pre-install checks failed; see the FAIL lines above (antivirus may have blocked the file).' }
-        5 { 'A protected Agent is already running; remove it with administrator approval first.' } 6 { 'Check network/proxy access to the server and the token.' } 7 { 'The service did not start; see %ProgramData%\AssetFlow\logs.' } default { 'See the log for details.' } }
-    Write-Host ''; Write-Host ('=' * 62) -ForegroundColor Red
-    Write-Host ('   INSTALLATION FAILED (exit code {0})' -f $exit) -ForegroundColor Red
-    Write-Host ('   {0}' -f $hint) -ForegroundColor Yellow
-    Write-Host ('   Log: {0}' -f $LogFile) -ForegroundColor DarkGray
-    Write-Host ('=' * 62) -ForegroundColor Red; Write-Host ''
+    $hint = switch ($exit) {
+        2 { @('관리자 권한이 필요합니다.', '시작 메뉴에서 PowerShell을 마우스 오른쪽 클릭 > "관리자 권한으로 실행" 후 다시 실행하세요.', 'UAC 창에서 "아니요"를 눌렀다면 다시 실행하고 "예"를 누르세요.') }
+        3 { @('등록 토큰이 올바르지 않습니다.', '토큰 앞뒤에 < > 또는 공백이 없는지, 32자 이상인지 확인하세요.', '관리자(IT 담당자)에게 올바른 등록 토큰을 다시 받으세요.') }
+        4 { @('설치 전 점검에서 차단되었습니다. (기존 설치는 변경되지 않았습니다)', '위 로그의 FAIL 항목을 확인하세요. 백신이 파일을 막았다면 IT 담당자에게 예외 등록을 요청하세요.') }
+        5 { @('보호된 Agent가 이미 실행 중입니다. (아무것도 변경하지 않았습니다)', '재설치가 필요하면 관리 콘솔에서 "Agent 제거 승인"을 받은 뒤 제거하고 다시 설치하세요.') }
+        6 { @('서버 연결 또는 등록에 실패했습니다.', '인터넷/프록시/방화벽에서 ' + $ApiUrl + ' 접속이 허용되는지 확인하세요.', '브라우저로 ' + $ApiUrl + ' 가 열리는지 확인하고, 토큰도 다시 확인하세요.') }
+        7 { @('서비스가 시작되지 않았습니다.', '로그 폴더를 확인하세요: C:\ProgramData\AssetFlow\logs', '백신이 서비스 실행을 막고 있지 않은지 IT 담당자에게 문의하세요.') }
+        default { @('설치 중 오류가 발생했습니다.', '아래 로그 파일을 IT 담당자에게 전달해 주세요.') }
+    }
+    Write-Host ''; Write-Host ('=' * 64) -ForegroundColor Red
+    Write-Host ('  {0}  설치에 실패했습니다 (종료 코드 {1})' -f (Ico 'fail'), $exit) -ForegroundColor Red
+    for ($i = 0; $i -lt $hint.Count; $i++) { Write-Host ('  {0} {1}' -f $(if ($i -eq 0) { Ico 'wrench' } else { '   ' }), $hint[$i]) -ForegroundColor Yellow }
+    Write-Host ('  {0} 로그: {1}' -f (Ico 'box'), $LogFile) -ForegroundColor DarkGray
+    Write-Host ('=' * 64) -ForegroundColor Red; Write-Host ''
+    if ($exit -ne 2 -or -not $script:Elevated) { Show-Popup 'AssetFlow Agent 설치 실패' ("설치에 실패했습니다 (종료 코드 $exit).`n`n" + ($hint -join "`n") + "`n`n로그: $LogFile") 'Error' }
 }
 # `exit` would close the user's own terminal when this runs through `irm | iex`, so it is used only for files and for
 # non-interactive hosts (GPO / Intune / SCCM / -Command / -NonInteractive), where the caller needs the exit code.

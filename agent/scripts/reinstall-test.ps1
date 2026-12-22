@@ -112,7 +112,9 @@ try {
             Start-Sleep 3
             # 3) reinstall with the real one-line installer
             $script = Join-Path $LogDir 'install.ps1'
-            Invoke-WebRequest -Uri "$ApiUrl/install.ps1" -OutFile $script -UseBasicParsing -TimeoutSec 60
+            # install.ps1 contains Korean text: Windows PowerShell 5.1 reads a BOM-less file as ANSI, so save it as UTF-8 with BOM
+            $dl = Invoke-WebRequest -Uri "$ApiUrl/install.ps1" -UseBasicParsing -TimeoutSec 60
+            [IO.File]::WriteAllText($script, [string]$dl.Content, (New-Object Text.UTF8Encoding($true)))
             $t1 = Get-Date
             $env:ASSETFLOW_TOKEN = $secrets.token
             $extra = @(); if ($i -ne 1 -and $i -ne $Cycles) { $extra += '-SkipAvProbe' }   # full AV probe on first and last cycle only (saves 20s each)
