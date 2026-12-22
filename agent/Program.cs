@@ -4,8 +4,10 @@ internal static class Program
 {
     // WinForms requires STA, including when launched by the service.
     [STAThread]
-    private static void Main(string[] args)
+    private static int Main(string[] args)
     {
+        if (args.Any(x => x.Equals("--version", StringComparison.OrdinalIgnoreCase))) { Console.WriteLine(AgentClient.Version); return 0; }
+        if (args.Any(x => x.Equals("--selftest", StringComparison.OrdinalIgnoreCase))) { return SelfTest.Run().GetAwaiter().GetResult(); }
         if (args.Any(x => x.Equals("--tray", StringComparison.OrdinalIgnoreCase)))
         {
             try
@@ -15,7 +17,7 @@ internal static class Program
                 TrayApplication.Run();
             }
             catch (Exception error) { TrayApplication.LogError(error); }
-            return;
+            return 0;
         }
 
         TrayApplication.EnsureStartupRegistration();
@@ -36,5 +38,6 @@ internal static class Program
         builder.Services.AddHostedService<TraySessionService>();
         builder.Services.AddHostedService<Worker>();
         builder.Build().Run();
+        return 0;
     }
 }
