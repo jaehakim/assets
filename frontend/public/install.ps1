@@ -167,9 +167,30 @@ function Read-SecretToken {
         '관리자(IT 담당자)에게 받은 "에이전트 등록 토큰"을 붙여넣고 Enter를 누르세요.',
         '(입력한 글자는 화면에 표시되지 않습니다. 토큰은 서버 설정 또는 관리자 콘솔에서 확인할 수 있습니다.)')
     Show-Popup 'AssetFlow Agent 설치' "등록 토큰 입력이 필요합니다.`n`n[확인]을 누른 뒤 PowerShell 창에 등록 토큰을 붙여넣고 Enter를 누르세요.`n(입력 글자는 화면에 보이지 않습니다.)" 'Information'
-    $secure = Read-Host 'AssetFlow registration token' -AsSecureString
-    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-    try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+    # Key-by-key input (a paste arrives as ordinary key presses, so every character is accepted and shown as *).
+    # Empty input + Enter reads the token from the clipboard. Falls back to Read-Host when the console cannot read keys.
+    try {
+        Write-Host ('  ' + (Ico 'hand') + ' 토큰을 붙여넣고 Enter (붙여넣기가 안 되면 토큰을 복사한 뒤 그냥 Enter만 누르세요): ') -NoNewline -ForegroundColor Cyan
+        $sb = New-Object Text.StringBuilder
+        while ($true) {
+            $k = [Console]::ReadKey($true)
+            if ($k.Key -eq 'Enter') { break }
+            if ($k.Key -eq 'Backspace') { if ($sb.Length -gt 0) { [void]$sb.Remove($sb.Length - 1, 1); Write-Host "`b `b" -NoNewline }; continue }
+            if ($k.Key -eq 'Escape') { $sb.Clear() | Out-Null; break }
+            if ($k.KeyChar -and -not [char]::IsControl($k.KeyChar)) { [void]$sb.Append($k.KeyChar); Write-Host '*' -NoNewline }
+        }
+        Write-Host ''
+        $t = $sb.ToString().Trim()
+        if ([string]::IsNullOrWhiteSpace($t)) {
+            $t = ("" + (Get-Clipboard -Raw -ErrorAction SilentlyContinue)).Trim()
+            if ($t) { Write-Host ('  ' + (Ico 'ok') + ' 클립보드에서 토큰을 읽었습니다 ({0}자)' -f $t.Length) -ForegroundColor Green }
+        } else { Write-Host ('  ' + (Ico 'ok') + ' 토큰 {0}자 입력됨' -f $t.Length) -ForegroundColor Green }
+        return $t
+    } catch {
+        $secure = Read-Host 'AssetFlow registration token' -AsSecureString
+        $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+        try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+    }
 }
 
 function Get-DeviceKey {
