@@ -5,6 +5,7 @@ import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ModuleRegistry, themeBalham } from "ag-grid-community";
 import mermaid from "mermaid";
 import { SideNav } from "./sidenav.jsx";
+import ItEquipment from "./equipment.jsx";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./styles/tokens.css";
 import "./styles/app.css";
@@ -199,6 +200,7 @@ const menuGroups = [
     items: [
       { name: "대시보드", icon: "dashboard" },
       { name: "자산 관리", icon: "table" },
+      { name: "IT 장비 대장", icon: "server", keywords: ["서버", "네트워크", "스위치", "프린터", "UPS", "보안장비", "장비"] },
       { name: "SW 컴플라이언스", icon: "shield" },
       { name: "주변기기·USB", icon: "monitor" },
       { name: "자산 점검", icon: "audit" },
@@ -236,8 +238,14 @@ const iconPaths = {
   alert:"M12 3l10 18H2z M12 10v5 M12 18h.01", clock:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18 M12 7v5l3 2",
   offline:"M3 3l18 18 M8.5 16a5 5 0 0 1 7 0 M5 12.5a10 10 0 0 1 4-2.4 M12 20h.01", menu:"M4 6h16 M4 12h16 M4 18h16",
   copy:"M8 8h12v12H8z M4 16V4h12", play:"M7 4l13 8-13 8z",
-  monitor:"M3 4h18v12H3z M8 20h8 M12 16v4", audit:"M5 3h14v18H5z M9 8l2 2 4-4 M9 15h6",
+  eye:"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6", "eye-off":"M3 3l18 18 M10.6 6.2A9.6 9.6 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.2 3.8 M6.5 7.6C3.9 9.3 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.3-1 M9.9 10a3 3 0 0 0 4.1 4.1",
+  monitor:"M3 4h18v12H3z M8 20h8 M12 16v4", server:"M4 4h16v6H4z M4 14h16v6H4z M8 7h.01 M8 17h.01", edit:"M4 20h4L19 9l-4-4L4 16z M13 7l4 4", audit:"M5 3h14v18H5z M9 8l2 2 4-4 M9 15h6",
 };
+function LogoMark({ size = 34 }) {
+  // 파비콘(public/favicon.svg)과 동일한 마크: 모니터 + 체크 = IT 자산 점검. 그라디언트 id는 인스턴스마다 고유해야 한다.
+  const id = useId().replace(/:/g, "");
+  return <svg className="logo-mark" width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="AssetFlow"><defs><linearGradient id={`lg${id}`} x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse"><stop stopColor="#5975e8" /><stop offset="1" stopColor="#29449f" /></linearGradient></defs><rect width="64" height="64" rx="13" fill={`url(#lg${id})`} /><rect x="11" y="13" width="42" height="31" rx="5" fill="#fff" /><path d="M25 51h14M32 44v7" stroke="#dce5ff" strokeWidth="4" strokeLinecap="round" /><path d="m20 30 7 7 16-17" fill="none" stroke="#4059c7" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
 function Core16Icon({name}){return <svg className="core16-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[name] || iconPaths.dashboard}/></svg>}
 /** 상태 배지(디자인 가이드 §7): ok 정상·온라인 / warn 확인 필요 / danger 차단·금지 / neutral 오프라인·없음 / info 검토. */
 function StatusBadge({ tone = "neutral", dot = false, icon, children }) {
@@ -252,7 +260,7 @@ const feedbackTone = (text = "") => /실패|오류|거부|불가/.test(text) ? "
 function Feedback({ text, as: Tag = "p", className = "" }) {
   if (!text) return null;
   const tone = feedbackTone(String(text));
-  return <Tag className={`feedback feedback-${tone} ${className}`} role="status"><span className="feedback-emoji" aria-hidden="true">{{ ok: "✅", warn: "⚠️", error: "⛔" }[tone]}</span><span>{text}</span></Tag>;
+  return <Tag className={`feedback feedback-${tone} ${className}`} role="status"><span className="feedback-emoji" aria-hidden="true"><Core16Icon name={{ ok: "check", warn: "alert", error: "ban" }[tone]} /></span><span>{text}</span></Tag>;
 }
 async function api(url, options = {}) {
   const r = await fetch(url, {
@@ -300,7 +308,7 @@ function Login({ onLogin }) {
     <div className="login" role="main">
       <section className="login-visual">
         <div className="brand">
-          <b>A</b> AssetFlow
+          <LogoMark /> <span>AssetFlow</span>
         </div>
         <div>
           <span className="login-kicker">IT 자산관리</span>
@@ -325,12 +333,12 @@ function Login({ onLogin }) {
       <form onSubmit={submit}>
         <div className="access-terminal-bar"><span><i /> 관리자 로그인</span><b>AF-OPS / 01</b></div>
         <div className="brand">
-          <b>A</b> AssetFlow
+          <LogoMark /> <span>AssetFlow</span>
         </div>
         <span className="form-kicker">ASSETFLOW 관리자</span>
         <h1>IT 운영 관리자 접속</h1>
         <p>자산 인벤토리와 시스템 운영 환경에 안전하게 접속합니다.</p>
-        <div className="secure-notice"><i>✓</i><span><b>관리자 인증</b><small>{location.protocol === "https:" ? "HTTPS 암호화 연결을 사용 중입니다." : "현재 HTTP 연결입니다. 운영 시 HTTPS 주소를 이용하세요."}</small></span></div>
+        <div className="secure-notice"><i><Core16Icon name="check" /></i><span><b>관리자 인증</b><small>{location.protocol === "https:" ? "HTTPS 암호화 연결을 사용 중입니다." : "현재 HTTP 연결입니다. 운영 시 HTTPS 주소를 이용하세요."}</small></span></div>
         <label>
           <span>관리자 아이디</span>
           <input
@@ -344,7 +352,7 @@ function Login({ onLogin }) {
         </label>
         <label>
           <span>비밀번호</span>
-          <div className="password-field"><input type={showPassword ? "text" : "password"} autoComplete="current-password" value={p} onChange={(e) => setP(e.target.value)} placeholder="비밀번호를 입력하세요" required /><button type="button" onClick={() => setShowPassword(x => !x)} aria-label={showPassword ? "비밀번호 숨기기" : "비밀번호 보기"}>{showPassword ? "숨김" : "보기"}</button></div>
+          <div className="password-field"><input type={showPassword ? "text" : "password"} autoComplete="current-password" value={p} onChange={(e) => setP(e.target.value)} placeholder="비밀번호를 입력하세요" required /><button type="button" onClick={() => setShowPassword(x => !x)} aria-label={showPassword ? "비밀번호 숨기기" : "비밀번호 보기"} aria-pressed={showPassword} title={showPassword ? "비밀번호 숨기기" : "비밀번호 보기"}><Core16Icon name={showPassword ? "eye-off" : "eye"} /></button></div>
         </label>
         {error && <div className="loginerror" role="alert"><b>!</b>{error}</div>}
         <button className="login-submit" disabled={busy}>{busy ? <><i className="login-spinner" /> 인증 확인 중…</> : <BtnLabel icon="arrow-right" trailing>관리자 로그인</BtnLabel>}</button>
@@ -1922,10 +1930,10 @@ function App() {
   function closeWorkspace(name){if(openTabs.length===1)return;const index=openTabs.indexOf(name);const next=openTabs.filter(tab=>tab!==name);setOpenTabs(next);if(active===name)navigate({view:next[Math.max(0,index-1)],asset:null});}
   function openAssets(filter="all"){navigate({view:"자산 관리",filter,query:"",asset:null});}
   return <>
-    <div className="mobile-header"><b>AssetFlow</b><button ref={menuTrigger} aria-expanded={mobileMenu} aria-controls="primary-navigation" onClick={()=>setMobileMenu(v=>!v)}><BtnLabel icon="menu">전체 메뉴</BtnLabel></button></div>
+    <div className="mobile-header"><b className="mh-brand"><LogoMark size={30} />AssetFlow</b><button ref={menuTrigger} aria-expanded={mobileMenu} aria-controls="primary-navigation" onClick={()=>setMobileMenu(v=>!v)}><BtnLabel icon="menu">전체 메뉴</BtnLabel></button></div>
     {mobileMenu&&<div className="nav-backdrop" onClick={()=>setMobileMenu(false)}/>}
     <aside id="primary-navigation" ref={navRef} className={`${sidebarCollapsed?"sidebar-collapsed":""} ${mobileMenu?"mobile-open":""}`} aria-label="주 메뉴">
-      <div className="brand"><b>A</b><span>AssetFlow</span><button className="sidebar-toggle" onClick={()=>{if(window.innerWidth<=900)setMobileMenu(false);else setSidebarCollapsed(v=>!v);}} aria-label={mobileMenu?"메뉴 닫기":sidebarCollapsed?"메뉴 펼치기":"메뉴 접기"}>{mobileMenu?"×":sidebarCollapsed?"»":"«"}</button></div>
+      <div className="brand"><LogoMark /><span>AssetFlow</span><button className="sidebar-toggle" onClick={()=>{if(window.innerWidth<=900)setMobileMenu(false);else setSidebarCollapsed(v=>!v);}} aria-label={mobileMenu?"메뉴 닫기":sidebarCollapsed?"메뉴 펼치기":"메뉴 접기"}>{mobileMenu?"×":sidebarCollapsed?"»":"«"}</button></div>
       <div className="nav-pictogram"><Core16Icon name="shield"/><span><b>IT 자산관리</b><small>자산 · 보안 · 운영</small></span></div>
       <SideNav groups={menuGroups} active={active} onOpen={openWorkspace} user={user.username} Icon={Core16Icon}/>
       <div className="nav-health"><span>자산 데이터 조회</span><b>{loading?"갱신 중":loadError?"갱신 실패":lastLoaded?"조회 완료":"미확인"}</b><small>{lastLoaded?lastLoaded.toLocaleTimeString("ko-KR"):"아직 조회하지 않았습니다"}</small></div>
@@ -1935,7 +1943,7 @@ function App() {
       <nav className="workspace-tabs" aria-label="열린 관리자 화면"><div>{openTabs.map(tab=><div className={`workspace-tab ${active===tab?"on":""}`} key={tab}><button aria-current={active===tab?"page":undefined} onClick={()=>openWorkspace(tab)}>{tab}</button>{openTabs.length>1&&<button className="tab-close" aria-label={`${tab} 탭 닫기`} onClick={()=>closeWorkspace(tab)}>×</button>}</div>)}</div></nav>
       {loadError&&<div className="notice error" role="alert">{loadError}{lastLoaded&&" 마지막 성공 시점의 데이터를 표시합니다."}<button onClick={load} disabled={loading}><BtnLabel icon="refresh">다시 시도</BtnLabel></button></div>}
       {(active==="대시보드"||active==="자산 관리")&&<div className="data-freshness" role="status">{loading?"데이터 갱신 중…":lastLoaded?`마지막 성공 조회: ${lastLoaded.toLocaleString("ko-KR")}`:"데이터 조회 대기"}{assets.length>=500&&" · 목록은 최근 500개 자산입니다. 전체 자료는 CSV로 확인하세요."}</div>}
-      {active==="Agent 배포"?<AgentOps view="release"/>:active==="업데이트 이력"?<AgentOps view="history"/>:active==="시스템 가이드"?<AgentOps view="guide"/>:active==="점검 일지"?<InspectionLog/>:active==="서버 모니터링"?<ServerMonitoring/>:active==="SW 컴플라이언스"?<SoftwareCompliance/>:active==="주변기기·USB"?<PeripheralInventory onDetail={showDetail}/>:active==="자산 점검"?<AssetAudit onDetail={showDetail} onChanged={load}/>:active==="자산 관리"?<section>
+      {active==="IT 장비 대장"?<ItEquipment kit={{api,DataGrid,BtnLabel,StatusBadge,Feedback}}/>:active==="Agent 배포"?<AgentOps view="release"/>:active==="업데이트 이력"?<AgentOps view="history"/>:active==="시스템 가이드"?<AgentOps view="guide"/>:active==="점검 일지"?<InspectionLog/>:active==="서버 모니터링"?<ServerMonitoring/>:active==="SW 컴플라이언스"?<SoftwareCompliance/>:active==="주변기기·USB"?<PeripheralInventory onDetail={showDetail}/>:active==="자산 점검"?<AssetAudit onDetail={showDetail} onChanged={load}/>:active==="자산 관리"?<section>
         <div className="intro"><div><h1>자산 목록</h1><p>장비명을 선택하면 상세 정보와 관리 이력을 확인할 수 있습니다.</p></div><div className="list-metrics"><button onClick={load} disabled={loading}><BtnLabel icon="refresh">새로고침</BtnLabel></button><a className="export-button" href="/api/v1/assets-export.csv"><BtnLabel icon="download">전체 자산 CSV</BtnLabel></a></div></div>
         <div className="filter-bar"><label>조치 상태<select aria-label="조치 상태" value={assetFilter} onChange={e=>navigate({filter:e.target.value},true)}>{Object.entries(assetFilters).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>{(q||assetFilter!=="all")&&<span className="filter-chip">{assetFilters[assetFilter]}{q&&` · 검색: ${q}`}</span>}</div>
         <article className="panel table asset-list-panel"><AssetTable rows={filtered} loading={loading} onDetail={showDetail} paginate query={q} onQueryChange={query=>navigate({query},true)} onReset={()=>navigate({query:"",filter:"all"},true)}/></article>
