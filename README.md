@@ -57,7 +57,7 @@ docker-compose up -d --build
 
 - Web: `http://localhost:18080`
 - API 상태: `http://localhost:18080/api/v1/health`
-- 권장 운영 도메인: `itassets.ejudata.co.kr`
+- 권장 운영 도메인: `it.ejudata.co.kr`
 
 ## Windows Agent 설치
 
@@ -67,7 +67,7 @@ Windows 관리자 PowerShell에서 .NET 8 SDK로 빌드합니다.
 cd agent
 dotnet publish -c Release -r win-x64 --self-contained true -o publish
 .\scripts\install-service.ps1 `
-  -ApiUrl "https://itassets.ejudata.co.kr" `
+  -ApiUrl "https://it.ejudata.co.kr" `
   -RegistrationToken "서버의-AGENT_REGISTRATION_TOKEN"
 ```
 
@@ -140,6 +140,15 @@ Windows 서비스는 활성 사용자 세션의 트레이 앱을 주기적으로
 - Agent ID만으로 인증하지 않고 등록 토큰과 장치별 Bearer 토큰을 분리합니다.
 
 ## 변경 이력
+
+### 2026-12-23 — Agent 0.3.6 / Backend 0.5.0 / Frontend 0.8.0 (운영 도메인 변경 · 네트워크 장비 식별 고도화)
+
+- 도메인 변경: `itassets.ejudata.co.kr` → `it.ejudata.co.kr` (Agent 기본 URL, 설치 스크립트 `install.ps1`·`install-service.bat/ps1`, 릴리스 게시·재설치 스크립트, 진단 스크립트, 시스템 가이드, 배포 문서, 개발 프록시)
+- Agent 0.3.6: 이미 설치된 Agent가 `agent.json`에 저장한 구 주소를 시작 시 신 주소로 자동 이전(호스트만 치환, `tray.json` 동시 갱신). 재설치 불필요. 자동 업데이트로 0.3.6을 받으면 적용됨
+- Frontend: 시스템 가이드의 점검 명령·도메인 표기 갱신, **Agent 배포 화면에 "설치·재설치 방법"**(한 줄 설치 스크립트·0.3.6 자동 이전·보호 Agent 재설치 절차·-Force·무인 배포) 추가
+- Agent 배포 › 등록된 Agent 버전: 변경내역은 한 줄 요약으로 표시하고 **[상세보기] 모달**에서 전체 내용·파일·SHA-256 확인, 업데이트 토큰으로 변경내역 수정(`PUT /api/v1/admin/agent-releases/{version}/notes`). 변경내역에 파일 경로를 입력하면 등록·수정 모두 거부(0.3.3~0.3.5에 경로가 저장된 사례 재발 방지), Flyway `V13`이 0.3.2·0.3.4·0.3.5의 경로 값을 실제 내용으로 보정
+- Backend 0.5.0 / Frontend 0.8.0 — 네트워크 장비 제조사·유형 식별 고도화(문서 29 A단계): IEEE OUI 전체 DB(약 59,000건, `backend/tools/build-oui.py`로 갱신) 내장, 제조사→유형 규칙(PRINTER·NETWORK·SERVER·CCTV·MOBILE·IOT·PC), 판별 근거·신뢰도(높음/보통/낮음) 표시, 관리자 유형 수정·일괄 지정·"자동으로 되돌리기", 규칙 저장(OUI/제조사)과 재판별, 임의 MAC·유형 미확인 집계. Flyway `V12`
+- 서버 측 작업(코드 외): Nginx Proxy Manager에 `it.ejudata.co.kr` Proxy Host·TLS 인증서 추가. 구 도메인은 모든 Agent가 0.3.6으로 올라올 때까지 유지 권장
 
 ### 2026-11-25 — Agent 0.3.1 / Backend 0.4.1 / Frontend 0.7.1 (0.3.0 배포 보류·보완, 설치 전·후 점검)
 

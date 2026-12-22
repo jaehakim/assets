@@ -5470,3 +5470,21 @@ main .releaselist > h2 { margin: 0 !important; }
 .install-report-detail { margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .install-report-detail > p { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--fs-13); }
 @media (max-width: 640px) { .install-checks li { grid-template-columns: 52px 1fr; } .install-checks li span { grid-column: 2; } }
+
+/* Agent 배포 › 변경내역 상세보기 모달 */
+.release-modal { background: var(--neutral-100); width: min(720px, 100%); max-height: min(720px, 100vh - 44px); display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 28px 80px #0d14234d; }
+.release-modal:focus { outline: none; }
+.release-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 22px; border-bottom: 1px solid var(--neutral-93); }
+.release-modal-head h2 { margin: 0; font-size: var(--fs-16); }
+.release-modal-head p { margin: 2px 0 0; color: var(--neutral-50, #667085); font-size: var(--fs-13, 13px); }
+.release-modal-body { padding: 18px 22px 22px; overflow: auto; display: grid; gap: 14px; }
+.release-notes-text { margin: 0; padding: 14px 16px; background: var(--neutral-98, #f6f7f9); border: 1px solid var(--neutral-93); white-space: pre-wrap; word-break: break-word; font: inherit; line-height: 1.7; max-height: 320px; overflow: auto; }
+.release-notes-form { display: grid; gap: 12px; }
+.release-notes-form label { display: grid; gap: 6px; }
+.release-notes-form textarea { min-height: 140px; }
+.release-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; margin: 0; }
+.release-meta > div { display: grid; gap: 2px; min-width: 0; }
+.release-meta > div:last-child { grid-column: 1 / -1; }
+.release-meta dt { color: var(--neutral-50, #667085); font-size: var(--fs-12, 12px); }
+.release-meta dd { margin: 0; word-break: break-all; }
+@media (max-width: 640px) { .release-meta { grid-template-columns: 1fr; } }

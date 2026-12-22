@@ -55,7 +55,7 @@ class NetworkDiscoveryTest {
     assertEquals(Set.of("A42BB0112233", "00000CAABBCC"), new HashSet<>(plan.devices().stream().map(NetworkDiscovery.Dev::key).toList()));
     var cisco = plan.devices().stream().filter(d -> d.key().equals("00000CAABBCC")).findFirst().orElseThrow();
     assertEquals("NETWORK", cisco.type());
-    assertEquals("Cisco", cisco.vendor());
+    assertTrue(cisco.vendor().startsWith("Cisco"), cisco.vendor());
     assertEquals("192.168.0.0/24", cisco.subnet());
   }
 
@@ -79,8 +79,93 @@ class NetworkDiscoveryTest {
     assertEquals("NETWORK", Oui.lookup("00000CAABBCC").type());
     assertEquals(Oui.RANDOM_VENDOR, Oui.lookup("DA00112233AA").vendor(), "locally administered = 임의 MAC");
     assertEquals("UNKNOWN", Oui.lookup("DA00112233AA").type());
-    assertSame(Oui.UNKNOWN, Oui.lookup("102030405060"));
+    assertTrue(Oui.isRandom("DA00112233AA") && !Oui.isRandom("00000CAABBCC") && !Oui.isRandom(null));
     assertSame(Oui.UNKNOWN, Oui.lookup(null));
+    assertSame(Oui.UNKNOWN, Oui.lookup("not-a-mac"));
+  }
+
+  @Test void fullOuiDatabaseIsLoadedAndTypedByVendorRules() {
+    assertTrue(Oui.size() > 50_000, "IEEE OUI 전체 DB 내장: " + Oui.size());
+    assertTrue(Oui.sourceInfo().contains("source"));
+    var brother = Oui.lookup("008077010203");
+    assertTrue(brother.vendor().toLowerCase().contains("brother"));
+    assertEquals("PRINTER", brother.type()); assertEquals("OUI", brother.source()); assertEquals(VendorRules.STRONG, brother.score());
+    assertEquals("PC", Oui.lookup("001B21AABBCC").type(), "Intel NIC");
+    assertEquals(VendorRules.WEAK, Oui.lookup("001B21AABBCC").score());
+    // 규칙에 없는 제조사: 제조사는 알지만 유형은 미확인(점수 0) — 틀린 추정보다 낫다
+    var hp = Oui.lookup("3C5282010203");
+    assertNotNull(hp.vendor()); assertEquals("UNKNOWN", hp.type()); assertEquals(0, hp.score());
+    // 길이가 긴 접두어(MA-S 36bit)가 24bit보다 우선한다
+    assertNotNull(Oui.vendor("0050C240D012"));
+  }
+
+  @Test void vendorRulesAvoidAmbiguousMakers() {
+    assertEquals("CCTV", VendorRules.classify("Hangzhou Hikvision Digital Technology").type());
+    assertEquals("NETWORK", VendorRules.classify("EFM Networks").type());
+    assertEquals("SERVER", VendorRules.classify("Super Micro Computer, Inc.").type());
+    for (String ambiguous : new String[] {"Apple, Inc.", "Samsung Electronics Co.,Ltd", "Huawei Technologies Co.,Ltd", "Hewlett Packard", null, ""})
+      assertEquals("UNKNOWN", VendorRules.classify(ambiguous).type(), String.valueOf(ambiguous));
+    assertEquals("HIGH", VendorRules.confidence(100)); assertEquals("HIGH", VendorRules.confidence(80));
+    assertEquals("MEDIUM", VendorRules.confidence(70)); assertEquals("MEDIUM", VendorRules.confidence(40));
+    assertEquals("LOW", VendorRules.confidence(30)); assertEquals("NONE", VendorRules.confidence(0));
+  }
+
+  @Test void orgRulesOverrideVendorRulesByOuiThenVendorName() {
+    var byOui = new Oui.Rules(Map.of("008077", "NETWORK"), Map.of());
+    var h = Oui.lookup("008077010203", byOui);
+    assertEquals("NETWORK", h.type()); assertEquals("ORG_RULE", h.source()); assertEquals(Oui.ORG_RULE_SCORE, h.score());
+    var byVendor = new Oui.Rules(Map.of(), Map.of(Oui.vendor("3C5282010203").toLowerCase(), "PC"));
+    assertEquals("PC", Oui.lookup("3C5282010203", byVendor).type());
+    assertEquals("UNKNOWN", Oui.lookup("DA00112233AA", byOui).type(), "임의 MAC은 규칙 대상이 아니다");
+  }
+
+  @Test void planUsesRulesAndPrinterPortOutranksOui() {
+    var rules = new Oui.Rules(Map.of("008077", "NETWORK"), Map.of());
+    var rep = report(List.of(nic("10.0.0.5", 24, "10.0.0.1", "AABBCC000001")), List.of(nb("10.0.0.20", "008077010203"), nb("10.0.0.21", "001B21AABBCC")), List.of());
+    var devs = NetworkDiscovery.plan(rep, rules).devices();
+    var a = devs.stream().filter(d -> d.ip().equals("10.0.0.20")).findFirst().orElseThrow();
+    assertEquals("NETWORK", a.type()); assertEquals("ORG_RULE", a.typeSource());
+    var b = devs.stream().filter(d -> d.ip().equals("10.0.0.21")).findFirst().orElseThrow();
+    assertEquals("PC", b.type()); assertEquals("OUI", b.typeSource());
+    var withPrinter = NetworkDiscovery.plan(report(List.of(nic("10.0.0.5", 24, "10.0.0.1", "AABBCC000001")), List.of(nb("10.0.0.21", "001B21AABBCC")),
+        List.of(new Models.PrinterInfo("복합기", "drv", "IP_10.0.0.21", "10.0.0.21", false, true, false))), Oui.Rules.NONE).devices().getFirst();
+    assertEquals("PRINTER", withPrinter.type()); assertEquals("PRINTER_PORT", withPrinter.typeSource()); assertEquals(NetworkDiscovery.PRINTER_PORT_SCORE, withPrinter.typeScore());
+  }
+
+  @Test void evidenceExplainsEachSource() {
+    assertTrue(NetworkController.evidence("OUI", "Cisco Systems", "NETWORK", null).contains("Cisco"));
+    assertTrue(NetworkController.evidence("MANUAL", "X", "PC", "admin").contains("admin"));
+    assertTrue(NetworkController.evidence("PRINTER_PORT", null, "PRINTER", null).contains("포트"));
+    assertTrue(NetworkController.evidence("AGENT", null, "PC", null).contains("Agent"));
+    assertTrue(NetworkController.evidence(null, null, "UNKNOWN", null).contains("근거 없음"));
+  }
+
+  @Test void classifyValidatesTypeRuleAndSavesOrgRule() {
+    JdbcTemplate db = mock(JdbcTemplate.class);
+    var c = new NetworkController(db);
+    var admin = new TestingAuthenticationToken("admin", "x");
+    assertEquals(400, c.classify(1L, new NetworkController.ClassifyRequest("TOASTER", null, null), admin).getStatusCode().value());
+    assertEquals(400, c.classify(1L, new NetworkController.ClassifyRequest("PC", null, "ALL"), admin).getStatusCode().value());
+    when(db.queryForList(contains("SELECT mac,vendor FROM network_device WHERE id=?"), eq(9L))).thenReturn(List.of());
+    assertEquals(404, c.classify(9L, new NetworkController.ClassifyRequest("PC", null, null), admin).getStatusCode().value());
+    var noMac = new HashMap<String, Object>(); noMac.put("mac", null); noMac.put("vendor", null);
+    when(db.queryForList(contains("SELECT mac,vendor FROM network_device WHERE id=?"), eq(2L))).thenReturn(List.of(noMac));
+    assertEquals(400, c.classify(2L, new NetworkController.ClassifyRequest("PRINTER", null, "OUI"), admin).getStatusCode().value());
+    assertEquals(400, c.classify(2L, new NetworkController.ClassifyRequest("PRINTER", null, "VENDOR"), admin).getStatusCode().value());
+    var ok = new HashMap<String, Object>(); ok.put("mac", "3C5282010203"); ok.put("vendor", "Hewlett Packard");
+    when(db.queryForList(contains("SELECT mac,vendor FROM network_device WHERE id=?"), eq(3L))).thenReturn(List.of(ok));
+    assertEquals(200, c.classify(3L, new NetworkController.ClassifyRequest("printer", null, "oui"), admin).getStatusCode().value());
+    verify(db).update(contains("type_source='MANUAL'"), eq("PRINTER"), eq("Hewlett Packard"), eq(100), eq("admin"), eq(3L));
+    verify(db).update(contains("INSERT INTO network_device_rule"), eq("OUI"), eq("3C5282"), eq("PRINTER"), eq("admin"));
+  }
+
+  @Test void registrationMapsNewTypes() {
+    assertEquals("SERVER", NetworkController.defaultCategory("SERVER"));
+    assertEquals("SECURITY", NetworkController.defaultCategory("CCTV"));
+    assertEquals("OTHER", NetworkController.defaultCategory("IOT"));
+    assertEquals("OTHER", NetworkController.defaultCategory("MOBILE"));
+    assertEquals("Hikvision CCTV-10.0.0.9", NetworkController.defaultName(null, "CCTV", "10.0.0.9", "Hikvision"));
+    for (String t : VendorRules.TYPES) assertTrue(ItEquipmentController.CATEGORIES.contains(NetworkController.defaultCategory(t)), t);
   }
 
   @Test void oldAgentWithoutNetworkAndEmptyReportAreHarmless() {

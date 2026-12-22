@@ -430,17 +430,94 @@ function Diagram({ children }) {
   }, [children]);
   return <div className="diagram" ref={ref} />;
 }
+/** 변경내역이 파일 경로(예: C:\\Temp\\notes.txt, notes.txt)로 저장된 경우를 찾는다. 서버의 looksLikeFilePath 와 같은 규칙. */
+const looksLikeFilePath = (t) => { const v = (t || "").trim(); if (!v || /[\r\n]/.test(v)) return false; return /^([a-z]:[\\/]|\\\\)/i.test(v) || /^[<@]?\S+\.(txt|md)$/i.test(v); };
+const firstLine = (t) => ((t || "").split(/\r?\n/).find((l) => l.trim()) || "").trim();
+
+/** 릴리스 상세보기(모달): 변경내역 전체와 파일·해시 정보. 변경내역은 업데이트 토큰으로 수정할 수 있다(파일은 불변). */
+function ReleaseDetailModal({ release, onClose, onSaved }) {
+  const dialogRef = useRef(null);
+  const [editing, setEditing] = useState(looksLikeFilePath(release.release_notes)),
+    [notes, setNotes] = useState(looksLikeFilePath(release.release_notes) ? "" : release.release_notes || ""),
+    [token, setToken] = useState(""),
+    [busy, setBusy] = useState(false),
+    [message, setMessage] = useState("");
+  const brokenNotes = looksLikeFilePath(release.release_notes);
+  useEffect(() => {
+    const previous = document.activeElement;
+    dialogRef.current?.focus();
+    document.body.classList.add("modal-open");
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); onClose(); return; }
+      if (e.key !== "Tab" || !dialogRef.current) return;
+      const items = [...dialogRef.current.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),[tabindex="0"]')];
+      if (!items.length) { e.preventDefault(); return; }
+      const first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); document.body.classList.remove("modal-open"); previous?.focus?.(); };
+  }, []);
+  async function save(e) {
+    e.preventDefault();
+    if (looksLikeFilePath(notes)) { setMessage("파일 경로가 아니라 변경 내용을 직접 입력하세요."); return; }
+    setBusy(true); setMessage("저장 중…");
+    try {
+      await api(`/api/v1/admin/agent-releases/${encodeURIComponent(release.version)}/notes`, { method: "PUT", headers: { "X-Update-Token": token, "Content-Type": "application/json" }, body: JSON.stringify({ releaseNotes: notes }) });
+      onSaved(notes.trim());
+    } catch (err) { setMessage(`저장 실패: ${err.message}`); setBusy(false); }
+  }
+  const meta = [["파일", release.filename], ["크기", `${(Number(release.size_bytes) / 1024 / 1024).toFixed(1)} MB`], ["등록 시각", date(release.created_at)], ["등록자", release.uploaded_by || "-"], ["SHA-256", release.sha256]];
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="release-modal" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Agent v${release.version} 변경내역`}>
+        <header className="release-modal-head">
+          <div><h2>Agent v{release.version}</h2><p>주요 변경내역</p></div>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="닫기"><Core16Icon name="close" /></button>
+        </header>
+        <div className="release-modal-body">
+          {brokenNotes && !editing && <p className="notice error" role="alert">변경내역이 내용이 아니라 파일 경로로 저장되어 있습니다. 아래 [변경내역 수정]으로 내용을 입력하세요.</p>}
+          {editing ? (
+            <form onSubmit={save} className="release-notes-form">
+              {brokenNotes && <p className="notice error" role="alert">저장된 값이 파일 경로입니다: <code>{release.release_notes}</code><br />실제 변경 내용을 입력해 교체하세요.</p>}
+              <label>변경내역 *<textarea className="release-notes-input" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength="2000" required autoFocus
+                placeholder={"변경 내용을 줄바꿈으로 구분해 입력하세요.\n예)\n- 도메인 변경 대응(구 주소 자동 이전)\n- 네트워크 장비 식별 개선"} /></label>
+              <label>업데이트 등록 토큰 *<input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="업데이트 등록 토큰" required /></label>
+              <Feedback className="result" text={message} />
+              <div className="form-actions">
+                {!brokenNotes && <button type="button" onClick={() => { setEditing(false); setMessage(""); }}>취소</button>}
+                <button type="submit" className="btn-primary" disabled={busy}>저장</button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <pre className="release-notes-text">{release.release_notes || "(변경내역 없음)"}</pre>
+              <div className="form-actions"><button type="button" onClick={() => setEditing(true)}><BtnLabel icon="edit">변경내역 수정</BtnLabel></button></div>
+            </>
+          )}
+          <dl className="release-meta">{meta.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className={k === "SHA-256" ? "mono" : undefined}>{v}</dd></div>)}</dl>
+        </div>
+      </section>
+    </div>
+  );
+}
 function ReleaseList() {
   const [rows, setRows] = useState([]),
     [loading, setLoading] = useState(true),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [detail, setDetail] = useState(null);
   const columns = useMemo(() => [
     { field: "version", headerName: "버전", width: 105, pinned: "left", valueFormatter: ({ value }) => `v${value}` },
     { field: "filename", headerName: "파일", minWidth: 220 },
     { field: "size_bytes", headerName: "크기", width: 110, valueFormatter: ({ value }) => `${(Number(value) / 1024 / 1024).toFixed(1)} MB` },
-    { field: "release_notes", headerName: "주요 변경내역", minWidth: 360, flex: 1 },
+    { field: "release_notes", headerName: "주요 변경내역", minWidth: 360, flex: 1,
+      valueFormatter: ({ value }) => (looksLikeFilePath(value) ? "⚠ 내용 없음(파일 경로로 저장됨) — 상세보기에서 수정" : firstLine(value)),
+      tooltipValueGetter: ({ value }) => value || "" },
     { field: "created_at", headerName: "등록 시각", minWidth: 180, valueFormatter: ({ value }) => date(value) },
     { field: "uploaded_by", headerName: "등록자", width: 120, valueFormatter: ({ value }) => value || "-" },
+    { headerName: "상세", colId: "detail", headerClass: "no-trigger", width: 120, minWidth: 120, filter: false, sortable: false, pinned: "right",
+      cellRenderer: ({ data }) => <button type="button" className="grid-action" aria-label={`v${data.version} 변경내역 상세보기`} onClick={() => setDetail(data)}><BtnLabel icon="arrow-right">상세보기</BtnLabel></button> },
   ], []);
   async function load() {
     setLoading(true);
@@ -464,6 +541,7 @@ function ReleaseList() {
       ) : (
         <DataGrid label="등록된 Agent 버전" rows={rows} columns={columns} loading={loading} empty="등록된 버전이 없습니다." className="menu-grid" />
       )}
+      {detail && <ReleaseDetailModal release={detail} onClose={() => setDetail(null)} onSaved={(text) => { setRows((r) => r.map((x) => (x.version === detail.version ? { ...x, release_notes: text } : x))); setDetail(null); }} />}
     </div>
   );
 }
@@ -854,8 +932,8 @@ curl -fsSI http://127.0.0.1:30080/`,
     summary: "Nginx Proxy Manager에서 도메인을 k3s Frontend NodePort로 전달하고 최종 공개 URL을 점검합니다.",
     command: `ip -4 route get 1.1.1.1
 curl -fsSI http://<K3S_NODE_IP>:30080/
-curl -fsS https://itassets.ejudata.co.kr/api/v1/health
-curl -fsSI https://itassets.ejudata.co.kr/`,
+curl -fsS https://it.ejudata.co.kr/api/v1/health
+curl -fsSI https://it.ejudata.co.kr/`,
     check: "Proxy Host의 Forward Hostname/IP는 k3s 노드 IP(현재 구성 예: 10.0.0.58), Forward Port는 30080입니다. 외부 health와 웹 요청이 모두 성공해야 합니다.",
     note: "SSL 인증서를 연결하고 Force SSL을 활성화합니다. 프록시가 Docker 컨테이너라면 127.0.0.1이 아닌 컨테이너에서 접근 가능한 호스트 주소를 사용합니다."
   },
@@ -885,7 +963,7 @@ kubectl -n assetflow rollout undo deployment/backend
 kubectl -n assetflow rollout undo deployment/frontend
 kubectl -n assetflow rollout status deployment/backend --timeout=5m
 kubectl -n assetflow rollout status deployment/frontend --timeout=5m
-curl -fsS https://itassets.ejudata.co.kr/api/v1/health`,
+curl -fsS https://it.ejudata.co.kr/api/v1/health`,
     check: "두 rollout이 완료되고 health endpoint가 정상 응답하면 복구 완료입니다. 특정 버전은 --to-revision=<번호>로 지정할 수 있습니다.",
     note: "Deployment 롤백은 애플리케이션 이미지만 되돌립니다. DB 스키마가 하위 호환되지 않는 릴리스는 별도 DB 복구 계획이 반드시 필요합니다."
   },
@@ -942,7 +1020,7 @@ function K3sOperationsManual() {
       <button className="manual-step-head" type="button" onClick={() => setOpenStep(openStep === step.id ? "" : step.id)} aria-expanded={openStep === step.id}><i>{step.id}</i><span><b>{step.title}</b><small>{step.summary}</small></span><em className={step.tone}>{step.badge}</em><strong>{openStep === step.id ? "−" : "+"}</strong></button>
       {openStep === step.id && <div className="manual-step-body"><CommandBlock>{step.command}</CommandBlock><div className="manual-result"><span><b>✓ 실행 후 확인</b>{step.check}</span><span><b>운영 참고</b>{step.note}</span></div></div>}
     </section>)}</div>
-    <div className="manual-done"><span>최종 점검 명령</span><code>kubectl -n assetflow get deploy,sts,pod,svc,pvc,pdb &amp;&amp; curl -fsS https://itassets.ejudata.co.kr/api/v1/health</code></div>
+    <div className="manual-done"><span>최종 점검 명령</span><code>kubectl -n assetflow get deploy,sts,pod,svc,pvc,pdb &amp;&amp; curl -fsS https://it.ejudata.co.kr/api/v1/health</code></div>
   </article>;
 }
 function AgentOps({ view }) {
@@ -954,6 +1032,7 @@ function AgentOps({ view }) {
     [message, setMessage] = useState("");
   async function upload(e) {
     e.preventDefault();
+    if (looksLikeFilePath(releaseNotes)) { setMessage("변경내역에 파일 경로가 입력되었습니다. 파일 경로가 아니라 변경 내용을 직접 입력하세요."); return; }
     const body = new FormData();
     body.append("version", version);
     body.append("releaseNotes", releaseNotes);
@@ -1045,6 +1124,40 @@ API --> DB[(PostgreSQL)]`}</Diagram>
         </>
       )}
       {view === "release" && (
+        <article className="panel ops install-howto">
+          <div className="panel-heading">
+            <div><h2>Agent 설치·재설치 방법</h2><p>도메인이 <b>it.ejudata.co.kr</b>로 바뀌었습니다. 각 PC의 <b>관리자 PowerShell</b>에서 한 줄로 설치·재설치합니다.</p></div>
+            <span>Windows · 관리자 권한</span>
+          </div>
+          <pre className="guide-code"><code>{`$env:ASSETFLOW_TOKEN='등록토큰'; irm ${window.location.origin}/install.ps1 | iex`}</code></pre>
+          <ReferenceGrid label="Agent 설치·재설치 안내" rows={[
+            ["하는 일", "서버 등록 → 최신 Agent 다운로드·검증(SHA-256·백신 격리 확인) → 서비스·트레이 설치 → 시작 확인. 진행 상황이 6단계로 표시됩니다.", "설치"],
+            ["등록 토큰", "IT 담당자가 보관 중인 값(AGENT_REGISTRATION_TOKEN)입니다. 환경변수를 생략하면 입력 창이 나옵니다.", "토큰"],
+            ["Agent 0.3.6 이상", "이미 설치된 PC는 저장된 구 주소(itassets)를 시작할 때 새 주소로 자동 이전합니다. 재설치가 필요 없습니다.", "자동 이전"],
+            ["0.3.5 이하 · 구 주소 접속 불가", "자동 업데이트를 받지 못하므로 재설치합니다. 보호 중인 Agent가 실행 중이면 설치가 중단(종료 코드 5)되고 아무것도 바꾸지 않습니다. 아래 \"기존 Agent 삭제 방법\"으로 먼저 제거한 뒤 위 명령을 다시 실행합니다.", "재설치"],
+            ["새 장치로 다시 등록", "정상 동작 중인 PC에서 강제로 다시 설치하려면 -Force를 붙입니다(새 장치 신원 발급). 기본은 변경 없이 종료합니다.", "-Force"],
+            ["대량·무인 배포", "$env:ASSETFLOW_SILENT='1' 을 함께 지정하면 화면 없이 종료 코드만 남깁니다(GPO·Intune). 자세한 내용은 시스템 가이드 › \"Agent 설치\"를 보세요.", "배포 도구"],
+          ]} />
+          <h3>기존 Agent 삭제 방법</h3>
+          <p className="usb-history-note">Agent 서비스는 보호되어 있어 PC 사용자나 로컬 관리자도 직접 중지·삭제할 수 없습니다. <b>관리자 승인</b> 또는 <b>이 PC 전용 제거 코드</b>로만 제거됩니다. 제거가 끝나면 장치 토큰이 폐기되고, 다시 설치하면 새 장치로 등록됩니다.</p>
+          <ReferenceGrid label="기존 Agent 삭제 방법" headers={["방법", "절차", "적용"]} rows={[
+            ["① 관리자 승인(PC가 서버와 통신 가능)", "관리 화면 › 자산 상세 › \"Agent 제거 승인\" 카드에서 [제거 승인]을 누릅니다. PC의 Agent가 다음 통신(최대 5분)에 스스로 제거되며 PC에서 할 일은 없습니다. PC 사용자가 요청한 경우(제거 요청 목록)에도 같은 카드에서 승인·거절합니다.", "온라인 PC"],
+            ["② 제거 코드(오프라인·구 주소 접속 불가)", "자산 상세 › [제거 코드 발급](유효 1~72시간, 해당 PC에서만 사용 가능)으로 코드를 받아 PC 관리자 PowerShell에서 아래 \"제거 코드 입력\" 명령을 실행합니다. 네트워크가 없어도 되고 코드 확인은 PC 안에서만 이루어지므로 도메인이 바뀌어도 동작하며, 제거는 코드 입력 후 보통 10~20초 안에 시작됩니다. 구 도메인이 아직 살아 있으면 0.3.6으로 자동 업데이트되어 제거·재설치가 필요 없으니 먼저 확인하세요.", "오프라인 PC"],
+            ["③ uninstall-service.bat", "IT 담당자가 배포하는 파일입니다. 관리자 권한으로 실행해 1(제거 코드 입력) 또는 2(제거 요청 전송)를 고릅니다. 위 PowerShell 명령과 같은 일을 합니다.", "파일 배포"],
+            ["제거 확인", "PC: Get-Service AssetFlowAgent 가 \"찾을 수 없음\"이면 제거 완료입니다. 서버: 서버와 통신이 되는 PC는 자산 상세에 \"제거 완료\"가 표시됩니다. 서버에 연결되지 않는 PC(구 주소 접속 불가)는 완료 보고가 가지 못해 서버에 이전 기록이 남으므로, 재설치 후 \"중복 등록 의심\"에서 이전 기록을 정리하세요. 그 뒤 위 설치 명령을 실행합니다.", "확인"],
+            ["주의", "제거 코드는 코드를 발급한 PC에서만 유효하며 만료되면 다시 발급합니다. 서비스·설치 폴더를 수동으로 지우지 마세요(보호 중에는 거부되며, 일부만 지워지면 복구 설치가 필요합니다).", "안전"],
+          ]} />
+          <p className="usb-history-note"><b>제거 코드 입력</b> — 관리자 PowerShell에서 실행합니다(코드 예: 493560-5881393028).</p>
+          <pre className="guide-code"><code>{`$code = '발급받은-제거코드'
+$f = "$env:ProgramData\\AssetFlow\\uninstall-request.json"
+Remove-Item "$env:ProgramData\\AssetFlow\\uninstall-result.json" -ErrorAction SilentlyContinue
+[IO.File]::WriteAllText($f, (@{ code = $code.Trim(); requestedBy = "$env:USERDOMAIN\\$env:USERNAME" } | ConvertTo-Json -Compress))
+# 최대 2분 안에 Agent가 코드를 확인하고 스스로 제거합니다. 결과 확인:
+Get-Content "$env:ProgramData\\AssetFlow\\uninstall-result.json" -ErrorAction SilentlyContinue; Get-Service AssetFlowAgent -ErrorAction SilentlyContinue`}</code></pre>
+          <p className="usb-history-note"><b>권장 재설치 순서</b>: 자산 상세에서 제거 코드 발급 → PC에서 위 명령으로 제거 → 서비스가 사라진 것 확인 → 설치 명령(<code>irm …/install.ps1 | iex</code>) 실행.</p>
+        </article>
+      )}
+      {view === "release" && (
         <article className="panel release">
           <h2>신규 Agent 실행파일 등록</h2>
           <form onSubmit={upload}>
@@ -1070,7 +1183,7 @@ API --> DB[(PostgreSQL)]`}</Diagram>
             /></label>
             <label>변경내역 *<textarea
               className="release-notes-input"
-              placeholder="주요 변경내역을 입력하세요. 예: 장치 등록 안정성 개선 및 보안 상태 수집 항목 추가"
+              placeholder={"변경 내용을 직접 입력하세요(파일 경로 X). 줄바꿈으로 항목을 구분할 수 있습니다.\n예)\n- 도메인 변경 대응(구 주소 자동 이전)\n- 장치 등록 안정성 개선"}
               value={releaseNotes}
               onChange={(e) => setReleaseNotes(e.target.value)}
               maxLength="2000"

@@ -24,4 +24,10 @@ class AgentUpdateControllerTest {
     assertTrue(AgentUpdateController.isWindowsExecutable(exe));
     Files.deleteIfExists(text); Files.deleteIfExists(exe);
   }
+  @Test void rejectsNotesThatAreJustAFilePath() {
+    for (String bad : new String[] {"C:\\Users\\kim\\AppData\\Local\\Temp\\notes.txt", "D:/work/notes.md", "\\\\server\\share\\notes.txt", "notes.txt", "<notes.txt", "@/tmp/notes.md", "  C:\\Program Files\\x\\n.txt  "})
+      assertTrue(AgentUpdateController.looksLikeFilePath(bad), bad);
+    for (String ok : new String[] {"장치 등록 안정성 개선", "0.3.6: 도메인 변경 대응 (it.ejudata.co.kr)", "수집 오류 수정\n- notes.txt 처리 개선", "README.md 갱신 및 오류 수정", "", null})
+      assertFalse(AgentUpdateController.looksLikeFilePath(ok), String.valueOf(ok));
+  }
 }

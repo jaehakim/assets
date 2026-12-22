@@ -70,7 +70,7 @@ H 'Update helper leftovers / temp extraction'
 L ("helper scripts: " + ((Get-ChildItem $data -Filter '*.cmd' | ForEach-Object { '{0} {1:s}' -f $_.Name, $_.LastWriteTime }) -join '; '))
 L ("dotnet single-file extraction dirs (SYSTEM): " + ((Get-ChildItem 'C:\Windows\Temp\.net' -ErrorAction SilentlyContinue | ForEach-Object { '{0} {1:s}' -f $_.Name, $_.LastWriteTime }) -join '; '))
 H 'Reachability (HTTPS to the server)'
-try { $t = Measure-Command { $r = Invoke-RestMethod -Uri 'https://itassets.ejudata.co.kr/api/v1/health' -TimeoutSec 15 }; L ("health=$($r.status) in {0:N0} ms" -f $t.TotalMilliseconds) } catch { L ("health FAILED: " + $_.Exception.Message) }
+try { $t = Measure-Command { $r = Invoke-RestMethod -Uri 'https://it.ejudata.co.kr/api/v1/health' -TimeoutSec 15 }; L ("health=$($r.status) in {0:N0} ms" -f $t.TotalMilliseconds) } catch { L ("health FAILED: " + $_.Exception.Message) }
 
 [IO.File]::WriteAllLines($out, $lines, (New-Object Text.UTF8Encoding($true)))
 Write-Host ('Done. Result file: ' + $out) -ForegroundColor Green

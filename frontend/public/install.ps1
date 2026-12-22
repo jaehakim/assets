@@ -8,13 +8,13 @@
   Agent has started. Re-running on a PC with a running protected Agent is refused (admin approval is required).
 
   One-liner (elevated PowerShell):
-    $env:ASSETFLOW_TOKEN='<registration token>'; irm https://itassets.ejudata.co.kr/install.ps1 | iex
+    $env:ASSETFLOW_TOKEN='<registration token>'; irm https://it.ejudata.co.kr/install.ps1 | iex
 
   Silent / unattended (GPO startup script, Intune, SCCM, RMM) - no prompts, no pause, exit code only:
-    $env:ASSETFLOW_TOKEN='<token>'; $env:ASSETFLOW_SILENT='1'; irm https://itassets.ejudata.co.kr/install.ps1 | iex
+    $env:ASSETFLOW_TOKEN='<token>'; $env:ASSETFLOW_SILENT='1'; irm https://it.ejudata.co.kr/install.ps1 | iex
     powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Token <token> -Silent
 
-.PARAMETER ApiUrl     Server URL. Env: ASSETFLOW_API_URL. Default: https://itassets.ejudata.co.kr
+.PARAMETER ApiUrl     Server URL. Env: ASSETFLOW_API_URL. Default: https://it.ejudata.co.kr
 .PARAMETER Token      Registration token. Env: ASSETFLOW_TOKEN. Interactive mode prompts (hidden input) when missing.
 .PARAMETER Silent     No prompts / no pause. Env: ASSETFLOW_SILENT=1. Output goes to the log file only (plus exit code).
 .PARAMETER DryRun     Validate OS, admin, server reachability and token format only. Nothing is registered or changed.
@@ -28,7 +28,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$ApiUrl = $(if ($env:ASSETFLOW_API_URL) { $env:ASSETFLOW_API_URL } else { 'https://itassets.ejudata.co.kr' }),
+    [string]$ApiUrl = $(if ($env:ASSETFLOW_API_URL) { $env:ASSETFLOW_API_URL } else { 'https://it.ejudata.co.kr' }),
     [string]$Token = $env:ASSETFLOW_TOKEN,
     [switch]$Silent = ($env:ASSETFLOW_SILENT -in @('1', 'true', 'yes')),
     [switch]$DryRun,

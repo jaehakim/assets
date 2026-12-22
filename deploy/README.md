@@ -9,7 +9,7 @@
 
 ## Nginx Proxy Manager
 
-- Domain: `itassets.ejudata.co.kr`
+- Domain: `it.ejudata.co.kr`
 - Scheme: `http`
 - Forward Hostname: 호스트 Docker 게이트웨이 또는 `frontend`
 - Forward Port: `18080`(호스트 경유) 또는 `80`(공유 Docker network 사용 시)

@@ -17,7 +17,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$ApiUrl = $(if ($env:ASSETFLOW_API_URL) { $env:ASSETFLOW_API_URL } else { 'https://itassets.ejudata.co.kr' }),
+    [string]$ApiUrl = $(if ($env:ASSETFLOW_API_URL) { $env:ASSETFLOW_API_URL } else { 'https://it.ejudata.co.kr' }),
     [string]$AdminUser = $(if ($env:ASSETFLOW_ADMIN_USER) { $env:ASSETFLOW_ADMIN_USER } else { 'admin' }),
     [string]$AdminPassword = $env:ASSETFLOW_ADMIN_PASSWORD,
     [string]$UpdateToken = $env:ASSETFLOW_UPDATE_TOKEN,

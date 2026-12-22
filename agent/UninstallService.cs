@@ -73,7 +73,8 @@ public sealed class UninstallService(AgentClient client, AgentState state, IHost
     {
         if (Interlocked.Exchange(ref started, 1) == 1) return;
         log.LogWarning("Approved Agent removal started ({Method}, request {Id})", method, requestId);
-        try { await client.CompleteUninstall(requestId, method, ct); }
+        // 0.3.6: 서버(또는 변경 전 구 주소)가 응답하지 않아도 제거가 5분씩 지연되지 않도록 보고는 10초만 기다린다.
+        try { using var report = CancellationTokenSource.CreateLinkedTokenSource(ct); report.CancelAfter(TimeSpan.FromSeconds(10)); await client.CompleteUninstall(requestId, method, report.Token); }
         catch (Exception e) { log.LogWarning(e, "Could not report removal to the server; continuing (offline removal)"); }
         if (!OperatingSystem.IsWindows()) return;
         var script = Path.Combine(Path.GetTempPath(), $"assetflow-remove-{Guid.NewGuid():N}.cmd");

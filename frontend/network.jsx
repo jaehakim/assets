@@ -7,11 +7,14 @@ import { CATEGORIES } from "./equipment.jsx";
  * 공용 컴포넌트(api, DataGrid …)는 순환 import를 피하려고 kit 프로퍼티로 받는다.
  */
 const BASE = "/api/v1/admin/network";
-const TYPES = { PRINTER: "프린터", NETWORK: "네트워크 장비", PC: "PC", UNKNOWN: "미확인" };
-const TYPE_TONE = { PRINTER: "info", NETWORK: "info", PC: "neutral", UNKNOWN: "neutral" };
+const TYPES = { PRINTER: "프린터", NETWORK: "네트워크 장비", PC: "PC", SERVER: "서버", CCTV: "CCTV", MOBILE: "모바일 기기", IOT: "IoT 장비", UNKNOWN: "미확인" };
+const TYPE_TONE = { PRINTER: "info", NETWORK: "info", PC: "neutral", SERVER: "info", CCTV: "info", MOBILE: "neutral", IOT: "neutral", UNKNOWN: "neutral" };
+const CONFIDENCE = { HIGH: ["높음", "ok"], MEDIUM: ["보통", "info"], LOW: ["낮음", "warn"], NONE: ["근거 없음", "neutral"] };
+const RULE_KIND = { OUI: "MAC 제조사 코드(OUI)", VENDOR: "제조사 이름" };
+const TYPE_FILTERS = { "": "전체 유형", UNKNOWN: "미확인(임의 MAC 제외)", RANDOM: "임의 MAC(스마트폰 등)", ...TYPES };
 const STATUSES = { DISCOVERED: "승인 대기", REGISTERED: "등록됨", IGNORED: "무시됨" };
 const STATUS_TONE = { DISCOVERED: "warn", REGISTERED: "ok", IGNORED: "neutral" };
-const DEFAULT_CATEGORY = { PRINTER: "PRINTER", NETWORK: "NETWORK" };
+const DEFAULT_CATEGORY = { PRINTER: "PRINTER", NETWORK: "NETWORK", SERVER: "SERVER", CCTV: "SECURITY", PC: "WORKSTATION" };
 
 const errText = e => { try { return JSON.parse(e.message).error || e.message; } catch { return e.message || "요청에 실패했습니다."; } };
 const when = v => (v ? new Date(v).toLocaleString("ko-KR") : "-");
@@ -23,6 +26,10 @@ export default function NetworkDevices({ kit }) {
   const [filter, setFilter] = useState("");
   const [rows, setRows] = useState([]);
   const [subnets, setSubnets] = useState([]);
+  const [rules, setRules] = useState([]);
+  const [typeFilter, setTypeFilter] = useState("");
+  const [cform, setCform] = useState(null); // 유형 수정: {id, ip, vendor, deviceType, saveRule, canOui, canVendor}
+  const [bulkType, setBulkType] = useState("");
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -35,16 +42,60 @@ export default function NetworkDevices({ kit }) {
   async function load(status = filter) {
     setLoading(true);
     try {
-      const [d, s, m] = await Promise.all([
+      const [d, s, m, ru] = await Promise.all([
         api(`${BASE}/devices${status ? `?status=${status}` : ""}`),
         api(`${BASE}/subnets`),
         api(`${BASE}/summary`),
+        api(`${BASE}/rules`),
       ]);
-      setRows(Array.isArray(d) ? d : []); setSubnets(Array.isArray(s) ? s : []); setSummary(m); setLoadError(""); setSelected([]);
+      setRows(Array.isArray(d) ? d : []); setSubnets(Array.isArray(s) ? s : []); setSummary(m); setRules(Array.isArray(ru) ? ru : []); setLoadError(""); setSelected([]);
     } catch (e) { setLoadError(`조회 실패: ${errText(e)}`); }
     finally { setLoading(false); }
   }
   useEffect(() => { load(filter); }, [filter]);
+
+  const shown = useMemo(() => rows.filter(r => !typeFilter ? true
+    : typeFilter === "RANDOM" ? r.mac_kind === "RANDOM"
+    : typeFilter === "UNKNOWN" ? r.device_type === "UNKNOWN" && r.mac_kind !== "RANDOM"
+    : r.device_type === typeFilter), [rows, typeFilter]);
+
+  function openClassify(r) {
+    setCform({ id: r.id, ip: r.ip, vendor: r.mac_kind === "RANDOM" ? "" : (r.vendor || ""), deviceType: r.device_type || "UNKNOWN", saveRule: "NONE",
+      canOui: !!r.mac, canVendor: !!r.vendor && r.mac_kind !== "RANDOM" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  async function submitClassify(e) {
+    e.preventDefault(); setBusy(true);
+    try {
+      const r = await api(`${BASE}/devices/${cform.id}/classify`, { method: "PATCH", body: JSON.stringify({ deviceType: cform.deviceType, vendor: cform.vendor || null, saveRule: cform.saveRule }) });
+      setCform(null); setMessage(`${cform.ip} 유형을 ${TYPES[cform.deviceType]}(으)로 지정했습니다.${r?.ruleApplied ? ` 규칙을 저장하고 ${r.ruleApplied}건을 다시 판별했습니다.` : ""}`); await load();
+    } catch (err) { setMessage(`유형 수정 실패: ${errText(err)}`); } finally { setBusy(false); }
+  }
+  async function classifyBulk() {
+    const list = selected.map(r => r.id);
+    if (!list.length || !bulkType) { setMessage("장비를 선택하고 지정할 유형을 고르세요."); return; }
+    if (!confirm(`${list.length}건의 유형을 '${TYPES[bulkType]}'(으)로 지정합니다. 이후 자동 판별이 덮어쓰지 않습니다.`)) return;
+    setBusy(true);
+    try { const r = await post("/devices/classify-bulk", { ids: list, deviceType: bulkType }); setMessage(`${r?.updated ?? 0}건의 유형을 지정했습니다.`); await load(); }
+    catch (err) { setMessage(`일괄 지정 실패: ${errText(err)}`); } finally { setBusy(false); }
+  }
+  async function unlock(r) {
+    setBusy(true);
+    try { await post(`/devices/${r.id}/unlock`); setMessage(`${r.ip} 장비를 자동 판별로 되돌렸습니다.`); await load(); }
+    catch (err) { setMessage(`처리 실패: ${errText(err)}`); } finally { setBusy(false); }
+  }
+  async function reclassify() {
+    if (!confirm("직접 지정하지 않은 모든 장비를 현재 제조사 DB·규칙으로 다시 판별합니다. 계속하시겠습니까?")) return;
+    setBusy(true);
+    try { const r = await post("/reclassify"); setMessage(`${r?.updated ?? 0}건을 다시 판별했습니다.`); await load(); }
+    catch (err) { setMessage(`재판별 실패: ${errText(err)}`); } finally { setBusy(false); }
+  }
+  async function deleteRule(r) {
+    if (!confirm(`규칙을 삭제합니다(${RULE_KIND[r.match_kind]}: ${r.pattern}). 자동 판별 장비는 다시 계산됩니다.`)) return;
+    setBusy(true);
+    try { await api(`${BASE}/rules/${r.id}`, { method: "DELETE" }); setMessage("규칙을 삭제했습니다."); await load(); }
+    catch (err) { setMessage(`삭제 실패: ${errText(err)}`); } finally { setBusy(false); }
+  }
 
   const ids = (status) => selected.filter(r => r.status === status).map(r => r.id);
 
@@ -91,8 +142,12 @@ export default function NetworkDevices({ kit }) {
   const columns = useMemo(() => [
     { field: "ip", headerName: "IP", width: 140, pinned: "left", cellClass: "mono" },
     { field: "mac", headerName: "MAC", width: 160, cellClass: "mono", valueFormatter: dash },
-    { field: "vendor", headerName: "제조사", minWidth: 140, valueFormatter: dash },
+    { field: "vendor", headerName: "제조사", minWidth: 190, valueFormatter: dash, tooltipValueGetter: ({ data }) => data?.vendor || "" },
     { field: "device_type", headerName: "유형", width: 140, valueFormatter: ({ value }) => TYPES[value] || value || "-", cellRenderer: ({ value }) => <StatusBadge tone={TYPE_TONE[value] || "neutral"}>{TYPES[value] || value || "-"}</StatusBadge> },
+    { field: "type_confidence", headerName: "판별 신뢰도", width: 130, valueFormatter: ({ value }) => (CONFIDENCE[value] || ["-"])[0],
+      tooltipValueGetter: ({ data }) => data?.evidence || "",
+      cellRenderer: ({ data, value }) => { const [label, tone] = CONFIDENCE[value] || ["-", "neutral"]; return <span title={data.evidence || ""}><StatusBadge tone={tone}>{label}</StatusBadge>{data.classified_locked && <span className="muted"> 수동</span>}</span>; } },
+    { field: "evidence", headerName: "판별 근거", minWidth: 260, valueFormatter: dash, tooltipValueGetter: ({ data }) => data?.evidence || "" },
     { headerName: "관리 상태", minWidth: 210, valueGetter: ({ data }) => data.managed ? `Agent 관리 중 · ${data.managed_hostname || "-"}` : data.device_type === "PC" ? "Agent 미설치 후보" : "-",
       cellRenderer: ({ data, value }) => data.managed ? <StatusBadge tone="ok" icon="check">{value}</StatusBadge> : data.device_type === "PC" ? <StatusBadge tone="warn" icon="alert">{value}</StatusBadge> : "-" },
     { field: "subnet", headerName: "서브넷", width: 150, cellClass: "mono", valueFormatter: dash },
@@ -100,7 +155,9 @@ export default function NetworkDevices({ kit }) {
     { field: "first_seen_at", headerName: "처음 확인", minWidth: 165, valueFormatter: ({ value }) => when(value) },
     { field: "last_seen_at", headerName: "마지막 확인", minWidth: 165, valueFormatter: ({ value }) => when(value) },
     { field: "status", headerName: "상태", width: 120, valueFormatter: ({ value }) => STATUSES[value] || value, cellRenderer: ({ value }) => <StatusBadge tone={STATUS_TONE[value] || "neutral"}>{STATUSES[value] || value}</StatusBadge> },
-    { headerName: "작업", colId: "actions", headerClass: "no-trigger", width: 180, minWidth: 180, filter: false, sortable: false, pinned: "right", cellRenderer: ({ data: r }) => <span className="row-actions">
+    { headerName: "작업", colId: "actions", headerClass: "no-trigger", width: 330, minWidth: 330, filter: false, sortable: false, pinned: "right", cellRenderer: ({ data: r }) => <span className="row-actions">
+      {r.status !== "REGISTERED" && !r.managed && <button className="grid-action" disabled={busy} aria-label={`${r.ip} 유형·제조사 수정`} onClick={() => openClassify(r)}><BtnLabel icon="edit">유형 수정</BtnLabel></button>}
+      {r.classified_locked && r.status !== "REGISTERED" && <button className="grid-action" disabled={busy} aria-label={`${r.ip} 자동 판별로 되돌리기`} onClick={() => unlock(r)}><BtnLabel icon="history">자동</BtnLabel></button>}
       {r.status === "DISCOVERED" && <><button className="grid-action" disabled={busy} aria-label={`${r.ip} 장비를 IT 장비 대장에 등록`} onClick={() => openRegister(r)}><BtnLabel icon="plus">등록</BtnLabel></button>
         <button className="grid-action" disabled={busy} aria-label={`${r.ip} 장비 무시`} onClick={() => change(r, "ignore")}><BtnLabel icon="ban">무시</BtnLabel></button></>}
       {r.status === "IGNORED" && <button className="grid-action" disabled={busy} aria-label={`${r.ip} 장비 복구`} onClick={() => change(r, "restore")}><BtnLabel icon="history">복구</BtnLabel></button>}
@@ -117,6 +174,16 @@ export default function NetworkDevices({ kit }) {
     { field: "last_seen_at", headerName: "마지막 확인", minWidth: 170, valueFormatter: ({ value }) => when(value) },
   ], []);
 
+  const ruleColumns = useMemo(() => [
+    { field: "match_kind", headerName: "기준", width: 190, valueFormatter: ({ value }) => RULE_KIND[value] || value },
+    { field: "pattern", headerName: "값", minWidth: 220, cellClass: "mono" },
+    { field: "device_type", headerName: "유형", width: 150, valueFormatter: ({ value }) => TYPES[value] || value, cellRenderer: ({ value }) => <StatusBadge tone={TYPE_TONE[value] || "neutral"}>{TYPES[value] || value}</StatusBadge> },
+    { field: "created_by", headerName: "만든 사람", width: 140, valueFormatter: dash },
+    { field: "created_at", headerName: "만든 시각", minWidth: 170, valueFormatter: ({ value }) => when(value) },
+    { headerName: "작업", colId: "actions", headerClass: "no-trigger", width: 120, filter: false, sortable: false, pinned: "right",
+      cellRenderer: ({ data: r }) => <button className="grid-action" disabled={busy} aria-label={`규칙 ${r.pattern} 삭제`} onClick={() => deleteRule(r)}><BtnLabel icon="trash">삭제</BtnLabel></button> },
+  ], [busy]);
+
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const s = summary || {};
   const num = v => (summary ? (v ?? 0) : "-");
@@ -128,6 +195,7 @@ export default function NetworkDevices({ kit }) {
       <div className="list-metrics">
         <button className="primary" onClick={registerBulk} disabled={busy || !pending} aria-label="선택한 장비 일괄 등록"><BtnLabel icon="plus">일괄 등록{pending ? ` (${pending})` : ""}</BtnLabel></button>
         <button onClick={ignoreBulk} disabled={busy || !pending} aria-label="선택한 장비 무시"><BtnLabel icon="ban">무시</BtnLabel></button>
+        <button onClick={reclassify} disabled={busy} aria-label="제조사 DB·규칙으로 다시 판별"><BtnLabel icon="refresh">재판별</BtnLabel></button>
         <button onClick={() => load()} disabled={loading} aria-label="목록 새로고침"><BtnLabel icon="refresh">새로고침</BtnLabel></button>
       </div>
     </div>
@@ -141,8 +209,24 @@ export default function NetworkDevices({ kit }) {
       <article><span>등록됨</span><strong>{num(s.registered)}</strong><small>IT 장비 대장 반영</small></article>
       <article><span>무시됨</span><strong>{num(s.ignored)}</strong><small>복구 가능</small></article>
       <article><span>Agent 미설치 PC 후보</span><strong>{num(s.unmanaged_pc)}</strong><small>관리 대상 점검 필요</small></article>
+      <article><span>유형 미확인</span><strong>{num(s.unclassified)}</strong><small>제조사 규칙 없음 · 직접 지정 필요</small></article>
+      <article><span>임의 MAC</span><strong>{num(s.random_mac)}</strong><small>스마트폰·가상 NIC 추정</small></article>
       <article><span>서브넷</span><strong>{num(s.subnets)}</strong><small>발견된 대역</small></article>
     </div>
+
+    {cform && <article className="panel network-form">
+      <div className="panel-heading"><div><h2>유형·제조사 수정</h2><p>{cform.ip} 장비의 유형을 직접 지정합니다. 지정한 값은 자동 판별이 덮어쓰지 않으며 '자동' 버튼으로 되돌릴 수 있습니다.</p></div></div>
+      <form onSubmit={submitClassify}>
+        <label>유형<select value={cform.deviceType} onChange={e => setCform(f => ({ ...f, deviceType: e.target.value }))}>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>제조사(비우면 현재 값 유지)<input value={cform.vendor} onChange={e => setCform(f => ({ ...f, vendor: e.target.value }))} maxLength={255} /></label>
+        <label>규칙으로 저장<select value={cform.saveRule} onChange={e => setCform(f => ({ ...f, saveRule: e.target.value }))}>
+          <option value="NONE">이 장비에만 적용</option>
+          {cform.canOui && <option value="OUI">같은 MAC 제조사 코드(앞 6자리)의 모든 장비에 적용</option>}
+          {cform.canVendor && <option value="VENDOR">같은 제조사 이름의 모든 장비에 적용</option>}
+        </select></label>
+        <div className="form-actions"><button type="button" onClick={() => setCform(null)}>취소</button><button type="submit" className="primary" disabled={busy}>저장</button></div>
+      </form>
+    </article>}
 
     {form && <article className="panel network-form">
       <div className="panel-heading"><div><h2>IT 장비 대장에 등록</h2><p>{form.ip} 장비를 등록합니다. 비워 두면 서버 기본값이 적용됩니다.</p></div></div>
@@ -157,15 +241,23 @@ export default function NetworkDevices({ kit }) {
     </article>}
 
     <div className="net-tabs" role="tablist" aria-label="네트워크 장비 보기">
-      {[["devices", "발견된 장비"], ["subnets", "서브넷"]].map(([k, l]) => <button key={k} role="tab" id={`net-tab-${k}`} aria-selected={tab === k} aria-controls={`net-panel-${k}`} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
+      {[["devices", "발견된 장비"], ["subnets", "서브넷"], ["rules", `분류 규칙${rules.length ? ` (${rules.length})` : ""}`]].map(([k, l]) => <button key={k} role="tab" id={`net-tab-${k}`} aria-selected={tab === k} aria-controls={`net-panel-${k}`} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
     </div>
 
     {tab === "devices" && <article className="panel table" role="tabpanel" id="net-panel-devices" aria-labelledby="net-tab-devices">
       <div className="panel-heading"><div><h2>발견된 장비</h2><p>체크박스로 여러 건을 선택해 일괄 등록·무시할 수 있습니다.{selCount > 0 && ` 선택 ${selCount}건 중 승인 대기 ${pending}건이 처리 대상입니다.`}</p></div>
+        <label className="net-filter">유형<select aria-label="유형 필터" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>{Object.entries(TYPE_FILTERS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label className="net-filter">선택 항목 유형 지정<select aria-label="일괄 유형 지정" value={bulkType} onChange={e => setBulkType(e.target.value)}><option value="">유형 선택</option>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <button onClick={classifyBulk} disabled={busy || !selCount || !bulkType} aria-label="선택한 장비 유형 일괄 지정"><BtnLabel icon="edit">유형 지정</BtnLabel></button>
         <label className="net-filter">상태<select aria-label="상태 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value="">전체</option>{Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label></div>
-      <DataGrid label="발견된 장비 목록" loading={loading} rows={rows} columns={columns} pageSize={20} className="network-grid" multiSelect onSelectionChange={setSelected} getRowId={({ data }) => data.id}
+      <DataGrid label="발견된 장비 목록" loading={loading} rows={shown} columns={columns} pageSize={20} className="network-grid" multiSelect onSelectionChange={setSelected} getRowId={({ data }) => data.id}
         emptyAction={<button onClick={() => load()} disabled={loading}><BtnLabel icon="refresh">새로고침</BtnLabel></button>}
         empty={loadError ? "목록을 불러오지 못했습니다." : "발견된 장비가 없습니다. Agent가 이웃(ARP)·프린터 정보를 보고하면 여기에 표시됩니다."} /></article>}
+
+    {tab === "rules" && <article className="panel table" role="tabpanel" id="net-panel-rules" aria-labelledby="net-tab-rules">
+      <div className="panel-heading"><div><h2>분류 규칙</h2><p>'유형 수정'에서 규칙으로 저장한 값입니다. 같은 제조사 코드·이름의 장비는 앞으로 자동으로 이 유형으로 판별됩니다.{s.oui_entries ? ` 내장 제조사 DB ${Number(s.oui_entries).toLocaleString("ko-KR")}건.` : ""}</p></div></div>
+      <DataGrid label="분류 규칙 목록" loading={loading} rows={rules} columns={ruleColumns} pageSize={20} className="network-grid"
+        empty="저장된 규칙이 없습니다. 발견된 장비에서 '유형 수정' 후 규칙으로 저장하면 여기에 표시됩니다." /></article>}
 
     {tab === "subnets" && <article className="panel table" role="tabpanel" id="net-panel-subnets" aria-labelledby="net-tab-subnets">
       <div className="panel-heading"><div><h2>서브넷</h2><p>Agent가 속한 대역별 발견·관리 현황입니다.</p></div></div>

@@ -30,9 +30,11 @@ public sealed class AgentState
             catch (JsonException e) { ConfigProtection.Notes.Add($"agent.json is not valid JSON and will be ignored: {e.Message}"); }
         }
         Options = ApplyEnvironmentOverrides(stored is null ? Defaults() : FromStored(stored));
-        if (stored?.DeviceToken is not null && OperatingSystem.IsWindows())
+        var migrated = stored is not null && ApiUrlMigration.Migrate(stored.ApiUrl) != stored.ApiUrl;
+        if (migrated) ConfigProtection.Notes.Add("API URL migrated to it.ejudata.co.kr (0.3.6).");
+        if ((migrated || stored?.DeviceToken is not null) && OperatingSystem.IsWindows())
         {
-            ConfigProtection.Notes.Add("Plaintext device token migrated to DPAPI protection (CR-005).");
+            if (stored?.DeviceToken is not null) ConfigProtection.Notes.Add("Plaintext device token migrated to DPAPI protection (CR-005).");
             Save(Options);
         }
         else WriteTrayFile();
@@ -83,7 +85,7 @@ public sealed class AgentState
             token = ConfigProtection.Unprotect(s.DeviceTokenProtected);
             if (token is null) ConfigProtection.Notes.Add("Stored device token could not be decrypted on this machine; the device must be re-registered.");
         }
-        return new AgentOptions(s.ApiUrl ?? Defaults().ApiUrl, s.RegistrationToken, token, s.AgentId, s.CollectionMinutes ?? 60, s.UpdateCheckMinutes ?? 5);
+        return new AgentOptions(ApiUrlMigration.Migrate(s.ApiUrl) ?? Defaults().ApiUrl, s.RegistrationToken, token, s.AgentId, s.CollectionMinutes ?? 60, s.UpdateCheckMinutes ?? 5);
     }
 
     private static AgentOptions ApplyEnvironmentOverrides(AgentOptions options)
@@ -98,6 +100,6 @@ public sealed class AgentState
     }
 
     private static AgentOptions Defaults() => new(
-        Environment.GetEnvironmentVariable("ASSETFLOW_API_URL") ?? "https://itassets.ejudata.co.kr",
+        Environment.GetEnvironmentVariable("ASSETFLOW_API_URL") ?? "https://it.ejudata.co.kr",
         Environment.GetEnvironmentVariable("ASSETFLOW_REGISTRATION_TOKEN") ?? "change-me");
 }

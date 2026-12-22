@@ -15,6 +15,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -77,6 +79,33 @@ public class AgentUpdateController {
   }
 
   /** CR-002 + CR-S05: 관리자 세션(SecurityConfig) + 업데이트 토큰, 버전 불변, PE 헤더·크기·단조 증가 검사, 업로드 기록. */
+  public record NotesRequest(String releaseNotes) {}
+
+  /** 변경내역(문구)만 고친다. 실행 파일·해시·버전은 불변이다. 등록과 같은 업데이트 토큰이 필요하다. */
+  @PutMapping("/api/v1/admin/agent-releases/{version}/notes")
+  public ResponseEntity<?> updateNotes(@PathVariable String version, @RequestHeader(value = "X-Update-Token", required = false) String token,
+      @RequestBody NotesRequest body, Authentication user, HttpServletRequest req) {
+    if (!auth.secretValid(updateToken, token)) {
+      security.warn("RELEASE_NOTES_DENIED user={} ip={} reason=token", user == null ? "-" : user.getName(), req.getRemoteAddr());
+      return ResponseEntity.status(401).body(Map.of("error", "invalid update token"));
+    }
+    String notes = body == null || body.releaseNotes() == null ? "" : body.releaseNotes().trim();
+    if (notes.isEmpty() || notes.length() > 2000) return ResponseEntity.badRequest().body(Map.of("error", "release notes must be between 1 and 2000 characters"));
+    if (looksLikeFilePath(notes)) return ResponseEntity.badRequest().body(Map.of("error", "release notes look like a file path; enter the change description text itself"));
+    if (db.update("UPDATE agent_release SET release_notes=? WHERE version=?", notes, version) == 0) return ResponseEntity.notFound().build();
+    security.info("RELEASE_NOTES_UPDATED version={} user={} ip={}", version, user == null ? "-" : user.getName(), req.getRemoteAddr());
+    return ResponseEntity.ok(Map.of("version", version));
+  }
+
+  /** 한 줄짜리 파일 경로(드라이브·UNC 경로, notes.txt 같은 파일명)는 변경내역이 아니다. curl -F 의 파일 참조 오용으로 경로가 저장된 사례(0.3.3~0.3.5)의 재발 방지. */
+  static boolean looksLikeFilePath(String notes) {
+    if (notes == null) return false;
+    String t = notes.trim();
+    if (t.isEmpty() || t.contains("\n") || t.contains("\r")) return false;
+    if (t.matches("(?i)^([a-z]:[\\\\/]|\\\\\\\\).*")) return true;       // 드라이브 경로·UNC 경로
+    return t.matches("(?i)^[<@]?\\S+\\.(txt|md)$");                          // notes.txt, <notes.txt, @/tmp/notes.md
+  }
+
   @PostMapping(value = "/api/v1/admin/agent-releases", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public ResponseEntity<?> upload(@RequestHeader(value = "X-Update-Token", required = false) String token,
       @RequestParam String version, @RequestParam String releaseNotes, @RequestPart MultipartFile file,
@@ -88,6 +117,7 @@ public class AgentUpdateController {
     if (!version.matches("[0-9]+\\.[0-9]+\\.[0-9]+(?:\\.[0-9]+)?")) return ResponseEntity.badRequest().body(Map.of("error", "version must be numeric (for example 0.2.0)"));
     String notes = releaseNotes.trim();
     if (notes.isEmpty() || notes.length() > 2000) return ResponseEntity.badRequest().body(Map.of("error", "release notes must be between 1 and 2000 characters"));
+    if (looksLikeFilePath(notes)) return ResponseEntity.badRequest().body(Map.of("error", "release notes look like a file path; enter the change description text itself"));
     if (file.isEmpty()) return ResponseEntity.badRequest().body(Map.of("error", "empty executable"));
     if (file.getSize() > MAX_RELEASE_BYTES) return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of("error", "executable exceeds 100MB"));
     if (!db.queryForList("SELECT 1 FROM agent_release WHERE version=?", version).isEmpty())

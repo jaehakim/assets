@@ -4,7 +4,7 @@
 
 - One k3s server node with the bundled Traefik and ServiceLB disabled, because the host Nginx Proxy Manager owns ports 80/443.
 - Two frontend Pods and two backend Pods. Both Deployments use `maxUnavailable: 0`, readiness probes, pre-stop delay and a PodDisruptionBudget.
-- Nginx Proxy Manager forwards `itassets.ejudata.co.kr` to the k3s frontend NodePort `10.0.0.58:30080`.
+- Nginx Proxy Manager forwards `it.ejudata.co.kr` to the k3s frontend NodePort `10.0.0.58:30080`.
 - PostgreSQL runs as a single StatefulSet with a `local-path` PVC. Agent release binaries use a separate PVC shared by the two backend Pods on this single node.
 - GitHub Actions builds immutable `sha-*` images in GHCR and a self-hosted production runner performs the rolling deployment.
 
@@ -38,7 +38,7 @@ Do not apply `secret.example.yaml`; it documents the required keys only. Create 
 kubectl -n assetflow rollout status deployment/backend --timeout=5m
 kubectl -n assetflow rollout status deployment/frontend --timeout=5m
 kubectl -n assetflow get deployment,pod,pdb,pvc
-curl -fsS https://itassets.ejudata.co.kr/api/v1/health
+curl -fsS https://it.ejudata.co.kr/api/v1/health
 ```
 
 Rollback uses the previous ReplicaSet and does not require stopping the service:
@@ -68,7 +68,7 @@ deploy/k3s/local-deploy.sh <태그>      # 서버에서 직접 실행
 
 - 이미지명은 `kustomization.yaml`의 `newName`(`localhost/itassets-*`)으로 치환된다. 태그는 배포마다 새로 지정한다.
 - 최초 실행 시 `assetflow-secrets`를 랜덤 생성하고 서버의 `~/itassets-credentials.txt`(600)에 저장한다.
-- 도메인: `itassets.ejudata.co.kr` → NPM → `10.0.0.58:30080`.
+- 도메인: `it.ejudata.co.kr` → NPM → `10.0.0.58:30080`.
 
 ### 관리자 계정 확인
 

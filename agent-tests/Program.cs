@@ -342,6 +342,19 @@ Console.WriteLine("PASS: 0.2.16 — generic MTP names skipped, wireless receiver
     Console.WriteLine("PASS: 0.3.1 safe rollout — server protection policy, default DACL restore, no sc sdset/icacls processes, protection off the startup path, installer repair, update health check + rollback, pre/post-install checks + report");
 }
 
+{
+    // 0.3.6: 도메인 이전
+    void M(string? input, string? expected) { var got = ApiUrlMigration.Migrate(input); if (got != expected) throw new Exception($"Migrate({input}) = {got}, expected {expected}"); }
+    M("https://itassets.ejudata.co.kr", "https://it.ejudata.co.kr");
+    M("https://itassets.ejudata.co.kr/", "https://it.ejudata.co.kr");
+    M("https://ITASSETS.ejudata.co.kr:8443/base", "https://it.ejudata.co.kr:8443/base");
+    M("https://it.ejudata.co.kr", "https://it.ejudata.co.kr");
+    M("http://10.0.0.58:30080", "http://10.0.0.58:30080");
+    M("https://evil-itassets.ejudata.co.kr", "https://evil-itassets.ejudata.co.kr");
+    M("not a url", "not a url"); M(null, null);
+    Console.WriteLine("PASS: 0.3.6 API URL migration itassets -> it");
+}
+
 sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => send(request, ct);

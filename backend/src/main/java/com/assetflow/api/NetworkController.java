@@ -1,6 +1,7 @@
 package com.assetflow.api;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import org.springframework.dao.DuplicateKeyException;
@@ -18,6 +19,9 @@ public class NetworkController {
   public record RegisterRequest(@Size(max = 255) String name, @Size(max = 30) String category, @Size(max = 255) String location,
       @Size(max = 255) String department, @Size(max = 255) String manager) {}
   public record BulkRequest(@NotEmpty @Size(max = 200) List<Long> ids) {}
+  /** saveRule: NONE | OUI(이 MAC 앞 6자리 제조사 코드 전체) | VENDOR(같은 제조사 이름 전체). 규칙은 이후 발견·재분류에 자동 적용된다. */
+  public record ClassifyRequest(@NotBlank @Size(max = 20) String deviceType, @Size(max = 255) String vendor, @Size(max = 10) String saveRule) {}
+  public record ClassifyBulkRequest(@NotEmpty @Size(max = 200) List<Long> ids, @NotBlank @Size(max = 20) String deviceType) {}
 
   /** Agent가 관리 중인 PC인지: 이 MAC이 어떤 Agent PC의 NIC이거나 자산의 대표 MAC과 같으면 관리 중이다. */
   static final String MANAGED = "(d.mac IS NOT NULL AND (EXISTS(SELECT 1 FROM network_agent_nic n WHERE n.mac=d.mac) "
@@ -27,18 +31,45 @@ public class NetworkController {
 
   private final JdbcTemplate db;
   public NetworkController(JdbcTemplate db) { this.db = db; }
+  private NetworkDiscovery discovery() { return new NetworkDiscovery(db); }
 
   @GetMapping("/devices")
   public List<Map<String, Object>> devices(@RequestParam(required = false) String status) {
+    var rows = deviceRows(status);
+    for (var r : rows) { // 판별 근거를 사람이 읽을 수 있게 덧붙인다
+      boolean managed = Boolean.TRUE.equals(r.get("managed"));
+      int score = r.get("type_score") instanceof Number n ? n.intValue() : 0;
+      r.put("type_confidence", managed ? "HIGH" : VendorRules.confidence(score));
+      r.put("evidence", evidence(managed ? "AGENT" : (String) r.get("type_source"), (String) r.get("vendor"), (String) r.get("device_type"), (String) r.get("classified_by")));
+    }
+    return rows;
+  }
+
+  /** 판별 근거 한 줄 설명. */
+  static String evidence(String source, String vendor, String type, String by) {
+    String v = vendor == null || vendor.isBlank() ? "제조사 미확인" : vendor;
+    return switch (source == null ? "NONE" : source) {
+      case "AGENT" -> "Agent가 설치된 PC의 NIC와 MAC이 일치";
+      case "MANUAL" -> "관리자가 직접 지정" + (by == null ? "" : "(" + by + ")");
+      case "PRINTER_PORT" -> "PC에 설치된 프린터의 포트 IP와 일치";
+      case "ORG_RULE" -> "관리자 규칙 적용: " + v;
+      case "OUI" -> "MAC 제조사 규칙(OUI): " + v + " → 추정";
+      default -> "판별 근거 없음 · " + v;
+    };
+  }
+
+  private List<Map<String, Object>> deviceRows(String status) {
     String st = status == null || status.isBlank() ? null : status.trim().toUpperCase(Locale.ROOT);
     if (st != null && !Set.of("DISCOVERED", "REGISTERED", "IGNORED").contains(st)) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "상태 값이 올바르지 않습니다: " + status);
-    return db.queryForList("""
+    return new ArrayList<>(db.queryForList("""
         SELECT d.id, CASE WHEN d.mac IS NULL THEN NULL ELSE regexp_replace(d.mac,'(..)(?=.)','\\1:','g') END mac, d.ip, d.hostname, d.vendor,
                CASE WHEN %1$s THEN 'PC' ELSE d.device_type END device_type, %1$s managed, %2$s managed_hostname, d.subnet,
-               a.hostname discovered_by, d.first_seen_at, d.last_seen_at, d.status, d.equipment_id, e.asset_no
+               a.hostname discovered_by, d.first_seen_at, d.last_seen_at, d.status, d.equipment_id, e.asset_no,
+               d.type_source, d.type_score, d.classified_locked, d.classified_by,
+               CASE WHEN d.mac IS NOT NULL AND ((('x'||substr(d.mac,1,2))::bit(8)::int & 2) <> 0) THEN 'RANDOM' ELSE NULL END mac_kind
         FROM network_device d LEFT JOIN asset a ON a.agent_id=d.discovered_by_agent LEFT JOIN it_equipment e ON e.id=d.equipment_id
         WHERE (?::text IS NULL OR d.status=?) AND (?::text IS DISTINCT FROM 'DISCOVERED' OR NOT %1$s)
-        ORDER BY d.last_seen_at DESC, d.id DESC LIMIT 5000""".formatted(MANAGED, MANAGED_HOST), st, st, st);
+        ORDER BY d.last_seen_at DESC, d.id DESC LIMIT 5000""".formatted(MANAGED, MANAGED_HOST), st, st, st));
   }
 
   @GetMapping("/subnets")
@@ -58,10 +89,14 @@ public class NetworkController {
                count(*) FILTER (WHERE d.status='DISCOVERED' AND NOT %1$s) discovered,
                count(*) FILTER (WHERE d.status='REGISTERED') registered,
                count(*) FILTER (WHERE d.status='IGNORED') ignored,
-               count(*) FILTER (WHERE d.status='DISCOVERED' AND d.device_type='PC' AND NOT %1$s) unmanaged_pc
+               count(*) FILTER (WHERE d.status='DISCOVERED' AND d.device_type='PC' AND NOT %1$s) unmanaged_pc,
+               count(*) FILTER (WHERE d.status='DISCOVERED' AND NOT %1$s AND d.device_type='UNKNOWN' AND NOT (d.mac IS NOT NULL AND ((('x'||substr(d.mac,1,2))::bit(8)::int & 2) <> 0))) unclassified,
+               count(*) FILTER (WHERE d.status='DISCOVERED' AND NOT %1$s AND d.mac IS NOT NULL AND ((('x'||substr(d.mac,1,2))::bit(8)::int & 2) <> 0)) random_mac
         FROM network_device d""".formatted(MANAGED));
     var out = new LinkedHashMap<String, Object>(row);
     out.put("subnets", db.queryForObject("SELECT count(*) FROM network_subnet", Long.class));
+    out.put("oui_entries", Oui.size());
+    out.put("oui_source", Oui.sourceInfo());
     return out;
   }
 
@@ -88,6 +123,71 @@ public class NetworkController {
     return Map.of("registered", registered, "skipped", skipped, "errors", errors);
   }
 
+  /** 유형·제조사를 관리자가 직접 지정한다(이후 자동 판별이 덮어쓰지 않는다). saveRule로 같은 OUI/제조사 전체에 규칙을 남길 수 있다. */
+  @Transactional
+  @PatchMapping("/devices/{id}/classify")
+  public ResponseEntity<?> classify(@PathVariable long id, @Valid @RequestBody ClassifyRequest x, Authentication user) {
+    String type = x.deviceType().trim().toUpperCase(Locale.ROOT);
+    if (!VendorRules.TYPES.contains(type)) return ResponseEntity.badRequest().body(Map.of("error", "유형 값이 올바르지 않습니다: " + x.deviceType()));
+    String rule = x.saveRule() == null || x.saveRule().isBlank() ? "NONE" : x.saveRule().trim().toUpperCase(Locale.ROOT);
+    if (!Set.of("NONE", "OUI", "VENDOR").contains(rule)) return ResponseEntity.badRequest().body(Map.of("error", "규칙 저장 값이 올바르지 않습니다: " + x.saveRule()));
+    var rows = db.queryForList("SELECT mac,vendor FROM network_device WHERE id=?", id);
+    if (rows.isEmpty()) return ResponseEntity.notFound().build();
+    String mac = (String) rows.getFirst().get("mac");
+    String vendor = nz(x.vendor()) != null ? nz(x.vendor()) : (String) rows.getFirst().get("vendor");
+    if ("OUI".equals(rule) && mac == null) return ResponseEntity.badRequest().body(Map.of("error", "MAC을 모르는 장비는 OUI 규칙을 만들 수 없습니다"));
+    if ("VENDOR".equals(rule) && (vendor == null || vendor.startsWith("임의"))) return ResponseEntity.badRequest().body(Map.of("error", "제조사를 모르는 장비는 제조사 규칙을 만들 수 없습니다"));
+    db.update("UPDATE network_device SET device_type=?, vendor=?, type_source='MANUAL', type_score=?, classified_locked=true, classified_by=?, classified_at=now() WHERE id=?",
+        type, vendor, NetworkDiscovery.MANUAL_SCORE, user.getName(), id);
+    int applied = 0;
+    if (!"NONE".equals(rule)) {
+      String pattern = "OUI".equals(rule) ? mac.substring(0, 6) : vendor.toLowerCase(Locale.ROOT);
+      db.update("INSERT INTO network_device_rule(match_kind,pattern,device_type,created_by) VALUES(?,?,?,?) ON CONFLICT(match_kind,pattern) DO UPDATE SET device_type=EXCLUDED.device_type, created_by=EXCLUDED.created_by, created_at=now()",
+          rule, pattern, type, user.getName());
+      applied = discovery().reclassify(null);
+    }
+    return ResponseEntity.ok(Map.of("deviceType", type, "ruleApplied", applied));
+  }
+
+  @Transactional
+  @PostMapping("/devices/classify-bulk")
+  public ResponseEntity<?> classifyBulk(@Valid @RequestBody ClassifyBulkRequest x, Authentication user) {
+    String type = x.deviceType().trim().toUpperCase(Locale.ROOT);
+    if (!VendorRules.TYPES.contains(type)) return ResponseEntity.badRequest().body(Map.of("error", "유형 값이 올바르지 않습니다: " + x.deviceType()));
+    int n = 0;
+    for (Long id : new LinkedHashSet<>(x.ids()))
+      n += db.update("UPDATE network_device SET device_type=?, type_source='MANUAL', type_score=?, classified_locked=true, classified_by=?, classified_at=now() WHERE id=?",
+          type, NetworkDiscovery.MANUAL_SCORE, user.getName(), id);
+    return ResponseEntity.ok(Map.of("updated", n));
+  }
+
+  /** 수동 지정을 풀고 자동 판별(OUI DB·관리자 규칙)로 되돌린다. */
+  @Transactional
+  @PostMapping("/devices/{id}/unlock")
+  public ResponseEntity<?> unlock(@PathVariable long id) {
+    int n = db.update("UPDATE network_device SET classified_locked=false, type_source='NONE', type_score=0, classified_by=NULL, classified_at=NULL WHERE id=?", id);
+    if (n == 0) return ResponseEntity.notFound().build();
+    discovery().reclassify(id);
+    return ResponseEntity.ok(Map.of("status", "AUTO"));
+  }
+
+  /** OUI DB·규칙이 바뀐 뒤 수동 지정이 아닌 모든 장비를 다시 판별한다. */
+  @Transactional
+  @PostMapping("/reclassify")
+  public Map<String, Object> reclassify() { return Map.of("updated", discovery().reclassify(null)); }
+
+  @GetMapping("/rules")
+  public List<Map<String, Object>> rules() {
+    return db.queryForList("SELECT id,match_kind,pattern,device_type,created_by,created_at FROM network_device_rule ORDER BY created_at DESC, id DESC");
+  }
+
+  @Transactional
+  @DeleteMapping("/rules/{id}")
+  public ResponseEntity<?> deleteRule(@PathVariable long id) {
+    if (db.update("DELETE FROM network_device_rule WHERE id=?", id) == 0) return ResponseEntity.notFound().build();
+    return ResponseEntity.ok(Map.of("updated", discovery().reclassify(null)));
+  }
+
   @PostMapping("/devices/{id}/ignore")
   public ResponseEntity<?> ignore(@PathVariable long id) { return move(id, "DISCOVERED", "IGNORED"); }
 
@@ -102,11 +202,11 @@ public class NetworkController {
   }
 
   static String defaultCategory(String deviceType) {
-    return switch (deviceType == null ? "" : deviceType) { case "PRINTER" -> "PRINTER"; case "NETWORK" -> "NETWORK"; case "PC" -> "WORKSTATION"; default -> "OTHER"; };
+    return switch (deviceType == null ? "" : deviceType) { case "PRINTER" -> "PRINTER"; case "NETWORK" -> "NETWORK"; case "PC" -> "WORKSTATION"; case "SERVER" -> "SERVER"; case "CCTV" -> "SECURITY"; default -> "OTHER"; };
   }
   static String defaultName(String hostname, String type, String ip, String vendor) {
     if (hostname != null && !hostname.isBlank()) return hostname.trim();
-    String label = switch (type == null ? "" : type) { case "PRINTER" -> "프린터"; case "NETWORK" -> "네트워크 장비"; case "PC" -> "PC"; default -> "장비"; };
+    String label = switch (type == null ? "" : type) { case "PRINTER" -> "프린터"; case "NETWORK" -> "네트워크 장비"; case "PC" -> "PC"; case "SERVER" -> "서버"; case "CCTV" -> "CCTV"; case "MOBILE" -> "모바일 기기"; case "IOT" -> "IoT 장비"; default -> "장비"; };
     return (vendor != null && !vendor.isBlank() && !vendor.startsWith("임의") ? vendor + " " : "") + label + (ip == null ? "" : "-" + ip);
   }
 

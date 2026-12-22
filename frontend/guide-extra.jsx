@@ -4,7 +4,7 @@
 const Code = ({ children }) => <pre className="guide-code"><code>{children}</code></pre>;
 
 export default function ExtraGuides({ ReferenceGrid }) {
-  const origin = typeof window !== "undefined" ? window.location.origin : "https://itassets.example";
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://it.example";
   return (
     <>
       <details className="guide-admin">

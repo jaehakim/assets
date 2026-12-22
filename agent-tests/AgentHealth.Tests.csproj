@@ -14,6 +14,7 @@
     <Compile Include="../agent/ServiceProtection.cs" Link="ServiceProtection.cs" />
     <Compile Include="../agent/UpdatePlan.cs" Link="UpdatePlan.cs" />
     <Compile Include="../agent/InstallChecks.cs" Link="InstallChecks.cs" />
+    <Compile Include="../agent/ApiUrlMigration.cs" Link="ApiUrlMigration.cs" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 </Project>

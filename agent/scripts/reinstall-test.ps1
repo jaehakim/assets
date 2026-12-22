@@ -16,7 +16,7 @@
 [CmdletBinding()]
 param(
     [int]$Cycles = 10,
-    [string]$ApiUrl = 'https://itassets.ejudata.co.kr',
+    [string]$ApiUrl = 'https://it.ejudata.co.kr',
     [Parameter(Mandatory = $true)][string]$SecretsFile,
     [string]$LogDir = (Join-Path $env:TEMP 'AssetFlow.ReinstallTest'),
     [int]$UninstallTimeoutSec = 180,
