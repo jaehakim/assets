@@ -148,7 +148,7 @@ export default function ItEquipment({ kit }) {
     { field: "importance", headerName: "중요도", width: 95, valueFormatter: ({ value }) => value || "-" },
     { field: "maintenance_end", headerName: "유지보수 종료", width: 135, cellClass: ({ value, data }) => data.status !== "RETIRED" && value && value < today() ? "cell-danger" : value && value <= addDays(90) ? "cell-warn" : "", valueFormatter: ({ value }) => value || "-" },
     { field: "acquisition_cost", headerName: "도입금액", width: 130, type: "rightAligned", valueFormatter: ({ value }) => won(value) },
-    { headerName: "관리", width: 150, filter: false, sortable: false, pinned: "right", cellRenderer: ({ data }) => <span className="row-actions"><button className="grid-action" onClick={() => edit(data)}><BtnLabel icon="edit">수정</BtnLabel></button><button className="danger-button grid-action" onClick={() => remove(data)}><BtnLabel icon="trash">삭제</BtnLabel></button></span> },
+    { headerName: "관리", colId: "actions", width: 150, filter: false, sortable: false, pinned: "right", headerClass: "no-trigger", cellRenderer: ({ data }) => <span className="row-actions"><button className="grid-action" onClick={() => edit(data)}><BtnLabel icon="edit">수정</BtnLabel></button><button className="danger-button grid-action" onClick={() => remove(data)}><BtnLabel icon="trash">삭제</BtnLabel></button></span> },
   ], []);
 
   const input = (k, label, props = {}) => <label key={k}>{label}<input value={form[k] ?? ""} onChange={e => set(k, e.target.value)} {...props} /></label>;

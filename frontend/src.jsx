@@ -11,19 +11,27 @@ import "./styles/tokens.css";
 import "./styles/app.css";
 import "./styles/pro.css";
 ModuleRegistry.registerModules([AllCommunityModule]);
+// 그리드 디자인의 단일 기준(색·밀도). pro.css의 --pro-* 토큰과 같은 값을 쓴다 — 여기서만 바꾼다.
 const assetGridTheme = themeBalham.withParams({
-  accentColor: "#2f5f9f",
+  accentColor: "#2f52d8",
   backgroundColor: "#ffffff",
-  borderColor: "#b7c1ce",
-  borderRadius: 0,
+  foregroundColor: "#1f2937",
+  borderColor: "#e3e8ef",
+  borderRadius: 6,
+  wrapperBorderRadius: 10,
   fontFamily: "'Pretendard Variable',Pretendard,sans-serif",
   fontSize: 13,
-  foregroundColor: "#25354d",
-  headerBackgroundColor: "#dce6f2",
-  headerFontWeight: 600,
-  rowHoverColor: "#dfeaf7",
-  selectedRowBackgroundColor: "#c8ddf3",
-  spacing: 4,
+  headerBackgroundColor: "#f6f8fb",
+  headerTextColor: "#475569",
+  headerFontWeight: 650,
+  headerFontSize: 12.5,
+  rowHoverColor: "#f1f5ff",
+  selectedRowBackgroundColor: "#e3ebff",
+  rowBorder: { style: "solid", width: 1, color: "#eef1f6" },
+  columnBorder: false,
+  headerColumnBorder: { style: "solid", width: 1, color: "#e6eaf1" },
+  cellHorizontalPadding: 12,
+  spacing: 5,
 });
 
 function ExtColumnHeader({ displayName, column, api, enableSorting, progressSort, setSort }) {
@@ -94,18 +102,18 @@ function ExtColumnHeader({ displayName, column, api, enableSorting, progressSort
       setMenuOpen((value) => !value);
     }}><span/></button>
     {menuOpen && createPortal(<div ref={menuRef} id={menuId} className="x-header-menu" style={menuPosition} role="menu" aria-label={`${displayName} 컬럼 메뉴`} onPointerDown={(event) => event.stopPropagation()} onKeyDown={onMenuKeyDown}>
-      <button role="menuitem" disabled={!enableSorting || sort === "asc"} onClick={() => run(() => setSort("asc"))}><i>↑</i>오름차순 정렬</button>
-      <button role="menuitem" disabled={!enableSorting || sort === "desc"} onClick={() => run(() => setSort("desc"))}><i>↓</i>내림차순 정렬</button>
-      <button role="menuitem" disabled={!sort} onClick={() => run(() => setSort(null))}><i>×</i>정렬 해제</button>
+      <button role="menuitem" disabled={!enableSorting || sort === "asc"} onClick={() => run(() => setSort("asc"))}><i><Core16Icon name="sort-asc" /></i>오름차순 정렬</button>
+      <button role="menuitem" disabled={!enableSorting || sort === "desc"} onClick={() => run(() => setSort("desc"))}><i><Core16Icon name="sort-desc" /></i>내림차순 정렬</button>
+      <button role="menuitem" disabled={!sort} onClick={() => run(() => setSort(null))}><i><Core16Icon name="close" /></i>정렬 해제</button>
       <hr/>
-      <button role="menuitem" disabled={!column.isFilterAllowed()} onClick={() => run(() => api.showColumnFilter(column))}><i>⌕</i>컬럼 필터</button>
+      <button role="menuitem" disabled={!column.isFilterAllowed()} onClick={() => run(() => api.showColumnFilter(column))}><i><Core16Icon name="search" /></i>컬럼 필터</button>
       <hr/>
-      <button role="menuitem" onClick={() => run(() => api.setColumnsPinned([column], "left"))}><i>◧</i>왼쪽에 고정</button>
-      <button role="menuitem" onClick={() => run(() => api.setColumnsPinned([column], "right"))}><i>◨</i>오른쪽에 고정</button>
-      <button role="menuitem" disabled={!column.isPinned()} onClick={() => run(() => api.setColumnsPinned([column], null))}><i>◇</i>고정 해제</button>
+      <button role="menuitem" onClick={() => run(() => api.setColumnsPinned([column], "left"))}><i><Core16Icon name="pin-left" /></i>왼쪽에 고정</button>
+      <button role="menuitem" onClick={() => run(() => api.setColumnsPinned([column], "right"))}><i><Core16Icon name="pin-right" /></i>오른쪽에 고정</button>
+      <button role="menuitem" disabled={!column.isPinned()} onClick={() => run(() => api.setColumnsPinned([column], null))}><i><Core16Icon name="unpin" /></i>고정 해제</button>
       <hr/>
-      <button role="menuitem" onClick={() => run(() => api.autoSizeColumns([column]))}><i>↔</i>현재 컬럼 자동 맞춤</button>
-      <button role="menuitem" onClick={() => run(() => api.autoSizeAllColumns())}><i>⇔</i>전체 컬럼 자동 맞춤</button>
+      <button role="menuitem" onClick={() => run(() => api.autoSizeColumns([column]))}><i><Core16Icon name="fit" /></i>현재 컬럼 자동 맞춤</button>
+      <button role="menuitem" onClick={() => run(() => api.autoSizeAllColumns())}><i><Core16Icon name="fit-all" /></i>전체 컬럼 자동 맞춤</button>
       <hr/>
       <div className="x-header-menu-label" id={`${menuId}-columns-label`}>표시할 컬럼</div>
       <div className="x-header-columns" role="group" aria-labelledby={`${menuId}-columns-label`}>{allColumns.map((item) => {
@@ -239,6 +247,7 @@ const iconPaths = {
   offline:"M3 3l18 18 M8.5 16a5 5 0 0 1 7 0 M5 12.5a10 10 0 0 1 4-2.4 M12 20h.01", menu:"M4 6h16 M4 12h16 M4 18h16",
   copy:"M8 8h12v12H8z M4 16V4h12", play:"M7 4l13 8-13 8z",
   eye:"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6", "eye-off":"M3 3l18 18 M10.6 6.2A9.6 9.6 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.2 3.8 M6.5 7.6C3.9 9.3 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.3-1 M9.9 10a3 3 0 0 0 4.1 4.1",
+  "sort-asc":"M12 19V5 M6 11l6-6 6 6", "sort-desc":"M12 5v14 M6 13l6 6 6-6", "pin-left":"M4 4h16v16H4z M4 4h6v16H4z", "pin-right":"M4 4h16v16H4z M14 4h6v16h-6z", unpin:"M4 4h16v16H4z M9 9l6 6 M15 9l-6 6", fit:"M3 12h18 M7 8l-4 4 4 4 M17 8l4 4-4 4", "fit-all":"M3 6h18 M3 12h18 M3 18h18 M8 9l-3 3 3 3 M16 9l3 3-3 3",
   monitor:"M3 4h18v12H3z M8 20h8 M12 16v4", server:"M4 4h16v6H4z M4 14h16v6H4z M8 7h.01 M8 17h.01", edit:"M4 20h4L19 9l-4-4L4 16z M13 7l4 4", audit:"M5 3h14v18H5z M9 8l2 2 4-4 M9 15h6",
 };
 function LogoMark({ size = 34 }) {
