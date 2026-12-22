@@ -7,6 +7,8 @@ import mermaid from "mermaid";
 import { SideNav } from "./sidenav.jsx";
 import ItEquipment from "./equipment.jsx";
 import AdminAccounts from "./accounts.jsx";
+import NetworkDevices from "./network.jsx";
+import ExtraGuides from "./guide-extra.jsx";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./styles/tokens.css";
 import "./styles/app.css";
@@ -127,7 +129,7 @@ function ExtColumnHeader({ displayName, column, api, enableSorting, progressSort
   </div>;
 }
 
-function DataGrid({ rows = [], columns, loading = false, empty = "조회된 데이터가 없습니다.", pageSize = 20, onRowClicked, className = "", label = "데이터 목록", autoHeight = false, searchValue, onSearchChange, onReset, searchLabel }) {
+function DataGrid({ rows = [], columns, loading = false, empty = "조회된 데이터가 없습니다.", pageSize = 20, onRowClicked, className = "", label = "데이터 목록", autoHeight = false, searchValue, onSearchChange, onReset, searchLabel, multiSelect = false, onSelectionChange, getRowId }) {
   const defaultColDef = useMemo(() => ({ sortable: true, filter: true, resizable: true, minWidth: 90, headerComponent: ExtColumnHeader, suppressHeaderMenuButton: true, tooltipValueGetter: ({ value }) => value == null ? "" : String(value), getQuickFilterText: (params) => typeof params.colDef.valueFormatter === "function" ? `${params.value ?? ""} ${params.colDef.valueFormatter(params)}` : String(params.value ?? "") }), []);
   const gridRef = useRef();
   const [localSearch, setLocalSearch] = useState("");
@@ -184,8 +186,9 @@ function DataGrid({ rows = [], columns, loading = false, empty = "조회된 데�
         tabToNextHeader={() => false}
         onModelUpdated={updateCounts}
         onFilterChanged={updateCounts}
-        onSelectionChanged={({api})=>setSelected(api.getSelectedRows().length)}
-        rowSelection={{mode:"singleRow",checkboxes:false,enableClickSelection:true}}
+        onSelectionChanged={({api})=>{setSelected(api.getSelectedRows().length);onSelectionChange?.(api.getSelectedRows());}}
+        getRowId={getRowId}
+        rowSelection={multiSelect?{mode:"multiRow",checkboxes:true,headerCheckbox:true,enableClickSelection:false}:{mode:"singleRow",checkboxes:false,enableClickSelection:true}}
         rowHeight={compact?38:48}
         headerHeight={36}
         animateRows={false}
@@ -210,6 +213,7 @@ const menuGroups = [
       { name: "대시보드", icon: "dashboard" },
       { name: "자산 관리", icon: "table" },
       { name: "IT 장비 대장", icon: "server", keywords: ["서버", "네트워크", "스위치", "프린터", "UPS", "보안장비", "장비"] },
+      { name: "네트워크 장비", icon: "network", keywords: ["네트워크", "프린터", "ARP", "서브넷", "MAC", "발견", "미관리", "IP"] },
       { name: "SW 컴플라이언스", icon: "shield" },
       { name: "주변기기·USB", icon: "monitor" },
       { name: "자산 점검", icon: "audit" },
@@ -251,6 +255,7 @@ const iconPaths = {
   eye:"M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6", "eye-off":"M3 3l18 18 M10.6 6.2A9.6 9.6 0 0 1 12 6c6 0 10 6 10 6a17 17 0 0 1-3.2 3.8 M6.5 7.6C3.9 9.3 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.3-1 M9.9 10a3 3 0 0 0 4.1 4.1",
   "sort-asc":"M12 19V5 M6 11l6-6 6 6", "sort-desc":"M12 5v14 M6 13l6 6 6-6", "pin-left":"M4 4h16v16H4z M4 4h6v16H4z", "pin-right":"M4 4h16v16H4z M14 4h6v16h-6z", unpin:"M4 4h16v16H4z M9 9l6 6 M15 9l-6 6", fit:"M3 12h18 M7 8l-4 4 4 4 M17 8l4 4-4 4", "fit-all":"M3 6h18 M3 12h18 M3 18h18 M8 9l-3 3 3 3 M16 9l3 3-3 3",
   users:"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8",
+  network:"M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4",
   monitor:"M3 4h18v12H3z M8 20h8 M12 16v4", server:"M4 4h16v6H4z M4 14h16v6H4z M8 7h.01 M8 17h.01", edit:"M4 20h4L19 9l-4-4L4 16z M13 7l4 4", audit:"M5 3h14v18H5z M9 8l2 2 4-4 M9 15h6",
 };
 function LogoMark({ size = 34 }) {
@@ -970,12 +975,13 @@ function AgentOps({ view }) {
         <>
           <details className="guide-admin"><summary>서버 설치·배포 운영 매뉴얼</summary><K3sOperationsManual /></details>
           <details className="guide-admin design-guide"><summary>디자인 가이드 — 버튼·아이콘·색상·메시지</summary><DesignGuide /></details>
+          <ExtraGuides ReferenceGrid={ReferenceGrid} />
           <article className="panel ops">
             <div className="panel-heading">
               <div><h2>Windows Agent 설치 및 제거</h2><p>배치 파일은 관리자 권한을 자동 요청하며 서비스와 트레이 프로세스를 함께 관리합니다.</p></div>
               <span>Windows · 관리자 권한</span>
             </div>
-            <ReferenceGrid label="Windows Agent 설치 및 제거" rows={[["install-service.bat", "① 기존 Agent 상태 확인(보호 중이고 실행 중이면 중단) ② 등록·최신 버전 다운로드 ③ 설치 전 보안 점검(크기·SHA-256·실행 파일 버전·백신 격리 확인 20초·디스크) — 통과해야만 ④ 기존 버전 삭제 후 재설치 ⑤ Agent가 설치 후 점검을 서버에 보고합니다. 점검 결과는 업데이트 이력 › 설치·업데이트 점검 기록과 자산 상세 › 관리·이력에 남습니다.", "신규 설치"], ["install-service.bat (복구)", "보호 중인 Agent가 실행되지 않는 경우(오류·차단) 서비스는 그대로 두고 파일만 다시 설치해 기동합니다. 실행 중인 보호 Agent는 바꿀 수 없습니다.", "복구 설치"], ["자동 업데이트", "새 버전은 설치 전 점검을 통과해야 교체되고, 3분 안에 기동하지 않으면 이전 버전으로 자동 복원(롤백)됩니다. 차단·롤백된 버전은 24시간 다시 시도하지 않습니다.", "업데이트"], ["uninstall-service.bat → 1", "관리 콘솔(자산 상세 › 관리·이력 › Agent 제거 승인)에서 발급한 이 PC 전용 제거 코드를 입력합니다. 네트워크 없이 Agent가 검증하고 스스로 제거합니다(코드 유효 1~72시간).", "오프라인 제거"], ["uninstall-service.bat → 2", "제거 사유를 입력해 관리자에게 요청을 보냅니다. 관리 콘솔에서 승인하면 Agent가 5분 이내 스스로 제거하고 장치 토큰은 폐기됩니다.", "승인 요청"], ["관리 콘솔 › 제거 승인", "PC 요청 없이 관리자가 바로 승인할 수도 있습니다(반납·폐기 PC). 승인은 7일 안에 Agent가 받지 않으면 만료됩니다. 요청·승인·거절·코드 발급·완료가 관리 이력에 남습니다.", "관리자"], ["보호 범위", "Agent가 서버와 정상 통신한 뒤 서버 정책(AGENT_REMOVAL_PROTECTION, 기본 사용)에 따라 보호를 적용·해제합니다. 표준 사용자와 로컬 관리자 모두 sc stop/delete·서비스 관리자·이전 제거 도구로 Agent를 중지·삭제할 수 없습니다(SYSTEM만 가능). 소유권 탈취·오프라인 디스크 접근까지 막지는 못하며, 그 경우 하트비트 중단이 ‘장기 미접속’으로 드러납니다.", "한계"]]} />
+            <ReferenceGrid label="Windows Agent 설치 및 제거" rows={[["PowerShell 한 줄 설치(권장)", "관리자 PowerShell에서 irm …/install.ps1 | iex. 단계별 진행 화면, UAC 자동 승격, 토큰 입력 안내, 종료 코드 제공. 자세한 사용법은 아래 \"Agent 설치 — PowerShell 한 줄 설치\" 절을 보세요.", "신규 설치"], ["install-service.bat", "① 기존 Agent 상태 확인(보호 중이고 실행 중이면 중단) ② 등록·최신 버전 다운로드 ③ 설치 전 보안 점검(크기·SHA-256·실행 파일 버전·백신 격리 확인 20초·디스크) — 통과해야만 ④ 기존 버전 삭제 후 재설치 ⑤ Agent가 설치 후 점검을 서버에 보고합니다. 점검 결과는 업데이트 이력 › 설치·업데이트 점검 기록과 자산 상세 › 관리·이력에 남습니다.", "신규 설치"], ["install-service.bat (복구)", "보호 중인 Agent가 실행되지 않는 경우(오류·차단) 서비스는 그대로 두고 파일만 다시 설치해 기동합니다. 실행 중인 보호 Agent는 바꿀 수 없습니다.", "복구 설치"], ["자동 업데이트", "새 버전은 설치 전 점검을 통과해야 교체되고, 3분 안에 기동하지 않으면 이전 버전으로 자동 복원(롤백)됩니다. 차단·롤백된 버전은 24시간 다시 시도하지 않습니다.", "업데이트"], ["uninstall-service.bat → 1", "관리 콘솔(자산 상세 › 관리·이력 › Agent 제거 승인)에서 발급한 이 PC 전용 제거 코드를 입력합니다. 네트워크 없이 Agent가 검증하고 스스로 제거합니다(코드 유효 1~72시간).", "오프라인 제거"], ["uninstall-service.bat → 2", "제거 사유를 입력해 관리자에게 요청을 보냅니다. 관리 콘솔에서 승인하면 Agent가 5분 이내 스스로 제거하고 장치 토큰은 폐기됩니다.", "승인 요청"], ["관리 콘솔 › 제거 승인", "PC 요청 없이 관리자가 바로 승인할 수도 있습니다(반납·폐기 PC). 승인은 7일 안에 Agent가 받지 않으면 만료됩니다. 요청·승인·거절·코드 발급·완료가 관리 이력에 남습니다.", "관리자"], ["보호 범위", "Agent가 서버와 정상 통신한 뒤 서버 정책(AGENT_REMOVAL_PROTECTION, 기본 사용)에 따라 보호를 적용·해제합니다. 표준 사용자와 로컬 관리자 모두 sc stop/delete·서비스 관리자·이전 제거 도구로 Agent를 중지·삭제할 수 없습니다(SYSTEM만 가능). 소유권 탈취·오프라인 디스크 접근까지 막지는 못하며, 그 경우 하트비트 중단이 ‘장기 미접속’으로 드러납니다.", "한계"]]} />
           </article>
           <article className="panel ops">
             <h2>자동 업데이트 흐름</h2>
@@ -1005,7 +1011,8 @@ T --> H[하드웨어·OS]
 T --> N[IP·MAC·디스크]
 T --> S[설치 소프트웨어 최대 2000건]
 T --> P[BitLocker·Firewall·Defender]
-H & N & S & P --> API[Inventory API 전송]
+T --> NET[서브넷·이웃 ARP·프린터]
+H & N & S & P & NET --> API[Inventory API 전송]
 API --> DB[(PostgreSQL)]`}</Diagram>
             </article>
             <article className="panel">
@@ -1960,7 +1967,7 @@ function App() {
       <nav className="workspace-tabs" aria-label="열린 관리자 화면"><div onWheel={e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX))e.currentTarget.scrollLeft+=e.deltaY;}}>{openTabs.map(tab=><div className={`workspace-tab ${active===tab?"on":""}`} key={tab} onAuxClick={e=>{if(e.button===1&&openTabs.length>1){e.preventDefault();closeWorkspace(tab);}}} onMouseDown={e=>{if(e.button===1)e.preventDefault();}}><button aria-current={active===tab?"page":undefined} title={tab} onClick={()=>openWorkspace(tab)}>{tab}</button>{openTabs.length>1&&<button className="tab-close" title="탭 닫기 (마우스 가운데 버튼)" aria-label={`${tab} 탭 닫기`} onClick={()=>closeWorkspace(tab)}>×</button>}</div>)}</div>{openTabs.length>2&&<button className="tab-clear" title="현재 탭만 남기고 모두 닫기" onClick={()=>setOpenTabs([active])}>다른 탭 닫기 <b>{openTabs.length-1}</b></button>}</nav>
       {loadError&&<div className="notice error" role="alert">{loadError}{lastLoaded&&" 마지막 성공 시점의 데이터를 표시합니다."}<button onClick={load} disabled={loading}><BtnLabel icon="refresh">다시 시도</BtnLabel></button></div>}
       {(active==="대시보드"||active==="자산 관리")&&<div className="data-freshness" role="status">{loading?"데이터 갱신 중…":lastLoaded?`마지막 성공 조회: ${lastLoaded.toLocaleString("ko-KR")}`:"데이터 조회 대기"}{assets.length>=500&&" · 목록은 최근 500개 자산입니다. 전체 자료는 CSV로 확인하세요."}</div>}
-      {active==="관리자 계정"?<AdminAccounts kit={{api,DataGrid,BtnLabel,StatusBadge,Feedback,Core16Icon}}/>:active==="IT 장비 대장"?<ItEquipment kit={{api,DataGrid,BtnLabel,StatusBadge,Feedback}}/>:active==="Agent 배포"?<AgentOps view="release"/>:active==="업데이트 이력"?<AgentOps view="history"/>:active==="시스템 가이드"?<AgentOps view="guide"/>:active==="점검 일지"?<InspectionLog/>:active==="서버 모니터링"?<ServerMonitoring/>:active==="SW 컴플라이언스"?<SoftwareCompliance/>:active==="주변기기·USB"?<PeripheralInventory onDetail={showDetail}/>:active==="자산 점검"?<AssetAudit onDetail={showDetail} onChanged={load}/>:active==="자산 관리"?<section>
+      {active==="관리자 계정"?<AdminAccounts kit={{api,DataGrid,BtnLabel,StatusBadge,Feedback,Core16Icon}}/>:active==="IT 장비 대장"?<ItEquipment kit={{api,DataGrid,BtnLabel,StatusBadge,Feedback}}/>:active==="네트워크 장비"?<NetworkDevices kit={{api,DataGrid,BtnLabel,StatusBadge,Feedback,Core16Icon}}/>:active==="Agent 배포"?<AgentOps view="release"/>:active==="업데이트 이력"?<AgentOps view="history"/>:active==="시스템 가이드"?<AgentOps view="guide"/>:active==="점검 일지"?<InspectionLog/>:active==="서버 모니터링"?<ServerMonitoring/>:active==="SW 컴플라이언스"?<SoftwareCompliance/>:active==="주변기기·USB"?<PeripheralInventory onDetail={showDetail}/>:active==="자산 점검"?<AssetAudit onDetail={showDetail} onChanged={load}/>:active==="자산 관리"?<section>
         <div className="intro"><div><h1>자산 목록</h1><p>장비명을 선택하면 상세 정보와 관리 이력을 확인할 수 있습니다.</p></div><div className="list-metrics"><button onClick={load} disabled={loading}><BtnLabel icon="refresh">새로고침</BtnLabel></button><a className="export-button" href="/api/v1/assets-export.csv"><BtnLabel icon="download">전체 자산 CSV</BtnLabel></a></div></div>
         <div className="filter-bar"><label>조치 상태<select aria-label="조치 상태" value={assetFilter} onChange={e=>navigate({filter:e.target.value},true)}>{Object.entries(assetFilters).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>{(q||assetFilter!=="all")&&<span className="filter-chip">{assetFilters[assetFilter]}{q&&` · 검색: ${q}`}</span>}</div>
         <article className="panel table asset-list-panel"><AssetTable rows={filtered} loading={loading} onDetail={showDetail} paginate query={q} onQueryChange={query=>navigate({query},true)} onReset={()=>navigate({query:"",filter:"all"},true)}/></article>

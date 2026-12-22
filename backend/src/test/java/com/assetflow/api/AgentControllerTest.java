@@ -21,7 +21,7 @@ class AgentControllerTest {
   static Models.Inventory inventory(List<Models.Peripheral> peripherals) { return inventory(peripherals, null, null); }
   static Models.Inventory inventory(List<Models.Peripheral> peripherals, List<Models.UsbDevice> usb, List<String> errors) {
     return new Models.Inventory("PC-01", null, null, null, null, null, null, null, null, "Windows 11", "10.0", null, null, null, null,
-        null, null, null, null, null, null, null, null, null, "Healthy", null, null, null, null, List.of(), List.of(), peripherals, usb, errors);
+        null, null, null, null, null, null, null, null, null, "Healthy", null, null, null, null, List.of(), List.of(), peripherals, usb, errors, null);
   }
   static final OffsetDateTime T = OffsetDateTime.parse("2026-11-20T09:00:00Z");
   static final Models.UsbDevice STICK = new Models.UsbDevice("USB\\VID_0781&PID_5581\\4C53", "STORAGE", "SanDisk Ultra Fit", "SanDisk", "0781", "5581", "4C53", "USB", "USBSTOR", false, T, T, T);

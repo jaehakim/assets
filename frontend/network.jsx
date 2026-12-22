@@ -1,0 +1,174 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { CATEGORIES } from "./equipment.jsx";
+
+/*
+ * 네트워크 장비 — 각 PC(Agent)가 보고한 ARP 이웃·프린터 정보로 '발견된 장비'를 모으고,
+ * 승인하면 IT 장비 대장에 등록한다. 서버: /api/v1/admin/network/{devices,subnets,summary}
+ * 공용 컴포넌트(api, DataGrid …)는 순환 import를 피하려고 kit 프로퍼티로 받는다.
+ */
+const BASE = "/api/v1/admin/network";
+const TYPES = { PRINTER: "프린터", NETWORK: "네트워크 장비", PC: "PC", UNKNOWN: "미확인" };
+const TYPE_TONE = { PRINTER: "info", NETWORK: "info", PC: "neutral", UNKNOWN: "neutral" };
+const STATUSES = { DISCOVERED: "승인 대기", REGISTERED: "등록됨", IGNORED: "무시됨" };
+const STATUS_TONE = { DISCOVERED: "warn", REGISTERED: "ok", IGNORED: "neutral" };
+const DEFAULT_CATEGORY = { PRINTER: "PRINTER", NETWORK: "NETWORK" };
+
+const errText = e => { try { return JSON.parse(e.message).error || e.message; } catch { return e.message || "요청에 실패했습니다."; } };
+const when = v => (v ? new Date(v).toLocaleString("ko-KR") : "-");
+const dash = ({ value }) => value || "-";
+
+export default function NetworkDevices({ kit }) {
+  const { api, DataGrid, BtnLabel, StatusBadge, Feedback } = kit;
+  const [tab, setTab] = useState("devices");
+  const [filter, setFilter] = useState("");
+  const [rows, setRows] = useState([]);
+  const [subnets, setSubnets] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState([]);
+  const [form, setForm] = useState(null); // null = 닫힘, {id, ip, name, category, location, department, manager}
+  const post = (url, body) => api(`${BASE}${url}`, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+
+  async function load(status = filter) {
+    setLoading(true);
+    try {
+      const [d, s, m] = await Promise.all([
+        api(`${BASE}/devices${status ? `?status=${status}` : ""}`),
+        api(`${BASE}/subnets`),
+        api(`${BASE}/summary`),
+      ]);
+      setRows(Array.isArray(d) ? d : []); setSubnets(Array.isArray(s) ? s : []); setSummary(m); setLoadError(""); setSelected([]);
+    } catch (e) { setLoadError(`조회 실패: ${errText(e)}`); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { load(filter); }, [filter]);
+
+  const ids = (status) => selected.filter(r => r.status === status).map(r => r.id);
+
+  function openRegister(r) {
+    setForm({ id: r.id, ip: r.ip, name: r.hostname || `${TYPES[r.device_type] || "장비"}-${r.ip}`, category: DEFAULT_CATEGORY[r.device_type] || "OTHER", location: "", department: "", manager: "" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  async function submitRegister(e) {
+    e.preventDefault(); setBusy(true);
+    const { id, ip, ...body } = form;
+    try {
+      const r = await post(`/devices/${id}/register`, body);
+      setForm(null); setMessage(`IT 장비 대장에 등록됨(자산번호 ${r?.assetNo || "-"})`); await load();
+    } catch (err) { setMessage(`등록 실패: ${errText(err)}`); } finally { setBusy(false); }
+  }
+  async function registerBulk() {
+    const list = ids("DISCOVERED");
+    if (!list.length) { setMessage("승인 대기 상태의 장비를 선택해야 합니다."); return; }
+    if (!confirm(`${list.length}건을 IT 장비 대장에 등록합니다. 계속하시겠습니까?`)) return;
+    setBusy(true);
+    try {
+      const r = await post("/devices/register-bulk", { ids: list });
+      const errs = r?.errors?.length ? ` 오류 ${r.errors.length}건: ${r.errors.slice(0, 3).join(" / ")}` : "";
+      setMessage(`일괄 등록 완료: 등록 ${r?.registered ?? 0}건, 건너뜀 ${r?.skipped ?? 0}건.${errs}`); await load();
+    } catch (err) { setMessage(`일괄 등록 실패: ${errText(err)}`); } finally { setBusy(false); }
+  }
+  async function change(r, action) { // ignore | restore
+    setBusy(true);
+    try { await post(`/devices/${r.id}/${action}`); setMessage(action === "ignore" ? `${r.ip} 장비를 무시 처리했습니다.` : `${r.ip} 장비를 승인 대기로 복구했습니다.`); await load(); }
+    catch (err) { setMessage(`처리 실패: ${errText(err)}`); } finally { setBusy(false); }
+  }
+  async function ignoreBulk() {
+    const list = ids("DISCOVERED");
+    if (!list.length) { setMessage("승인 대기 상태의 장비를 선택해야 합니다."); return; }
+    if (!confirm(`${list.length}건을 무시 처리합니다. 무시한 장비는 '무시됨' 필터에서 복구할 수 있습니다.`)) return;
+    setBusy(true);
+    try {
+      const res = await Promise.allSettled(list.map(id => post(`/devices/${id}/ignore`)));
+      const fail = res.filter(x => x.status === "rejected").length;
+      setMessage(fail ? `무시 처리 ${list.length - fail}건 완료, 실패 ${fail}건` : `${list.length}건을 무시 처리했습니다.`); await load();
+    } finally { setBusy(false); }
+  }
+
+  const columns = useMemo(() => [
+    { field: "ip", headerName: "IP", width: 140, pinned: "left", cellClass: "mono" },
+    { field: "mac", headerName: "MAC", width: 160, cellClass: "mono", valueFormatter: dash },
+    { field: "vendor", headerName: "제조사", minWidth: 140, valueFormatter: dash },
+    { field: "device_type", headerName: "유형", width: 140, valueFormatter: ({ value }) => TYPES[value] || value || "-", cellRenderer: ({ value }) => <StatusBadge tone={TYPE_TONE[value] || "neutral"}>{TYPES[value] || value || "-"}</StatusBadge> },
+    { headerName: "관리 상태", minWidth: 210, valueGetter: ({ data }) => data.managed ? `Agent 관리 중 · ${data.managed_hostname || "-"}` : data.device_type === "PC" ? "Agent 미설치 후보" : "-",
+      cellRenderer: ({ data, value }) => data.managed ? <StatusBadge tone="ok" icon="check">{value}</StatusBadge> : data.device_type === "PC" ? <StatusBadge tone="warn" icon="alert">{value}</StatusBadge> : "-" },
+    { field: "subnet", headerName: "서브넷", width: 150, cellClass: "mono", valueFormatter: dash },
+    { field: "discovered_by", headerName: "발견한 PC", minWidth: 140, valueFormatter: dash },
+    { field: "first_seen_at", headerName: "처음 확인", minWidth: 165, valueFormatter: ({ value }) => when(value) },
+    { field: "last_seen_at", headerName: "마지막 확인", minWidth: 165, valueFormatter: ({ value }) => when(value) },
+    { field: "status", headerName: "상태", width: 120, valueFormatter: ({ value }) => STATUSES[value] || value, cellRenderer: ({ value }) => <StatusBadge tone={STATUS_TONE[value] || "neutral"}>{STATUSES[value] || value}</StatusBadge> },
+    { headerName: "작업", colId: "actions", headerClass: "no-trigger", width: 180, minWidth: 180, filter: false, sortable: false, pinned: "right", cellRenderer: ({ data: r }) => <span className="row-actions">
+      {r.status === "DISCOVERED" && <><button className="grid-action" disabled={busy} aria-label={`${r.ip} 장비를 IT 장비 대장에 등록`} onClick={() => openRegister(r)}><BtnLabel icon="plus">등록</BtnLabel></button>
+        <button className="grid-action" disabled={busy} aria-label={`${r.ip} 장비 무시`} onClick={() => change(r, "ignore")}><BtnLabel icon="ban">무시</BtnLabel></button></>}
+      {r.status === "IGNORED" && <button className="grid-action" disabled={busy} aria-label={`${r.ip} 장비 복구`} onClick={() => change(r, "restore")}><BtnLabel icon="history">복구</BtnLabel></button>}
+      {r.status === "REGISTERED" && <span className="muted">{r.asset_no || "등록 완료"}</span>}
+    </span> },
+  ], [busy]);
+
+  const subnetColumns = useMemo(() => [
+    { field: "cidr", headerName: "서브넷(CIDR)", minWidth: 160, pinned: "left", cellClass: "mono" },
+    { field: "gateway", headerName: "게이트웨이", minWidth: 140, cellClass: "mono", valueFormatter: dash },
+    { field: "agent_count", headerName: "Agent 수", width: 110, type: "rightAligned" },
+    { field: "device_count", headerName: "발견 장비 수", width: 130, type: "rightAligned" },
+    { field: "managed_count", headerName: "관리 중 장비 수", width: 150, type: "rightAligned" },
+    { field: "last_seen_at", headerName: "마지막 확인", minWidth: 170, valueFormatter: ({ value }) => when(value) },
+  ], []);
+
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const s = summary || {};
+  const num = v => (summary ? (v ?? 0) : "-");
+  const selCount = selected.length, pending = ids("DISCOVERED").length;
+
+  return <section className="network-page">
+    <div className="intro">
+      <div><h1>네트워크 장비</h1><p>Agent가 보고한 이웃(ARP)·프린터 정보로 발견된 장비를 확인하고 IT 장비 대장에 등록합니다.</p></div>
+      <div className="list-metrics">
+        <button className="primary" onClick={registerBulk} disabled={busy || !pending} aria-label="선택한 장비 일괄 등록"><BtnLabel icon="plus">일괄 등록{pending ? ` (${pending})` : ""}</BtnLabel></button>
+        <button onClick={ignoreBulk} disabled={busy || !pending} aria-label="선택한 장비 무시"><BtnLabel icon="ban">무시</BtnLabel></button>
+        <button onClick={() => load()} disabled={loading} aria-label="목록 새로고침"><BtnLabel icon="refresh">새로고침</BtnLabel></button>
+      </div>
+    </div>
+    <p className="net-info" role="note">이 목록은 각 PC가 이미 통신한 이웃(ARP)과 프린터 정보를 모은 것이라 서브넷의 모든 장비가 보이지는 않습니다. 전체 탐색은 다음 단계(능동 스캔)에서 제공합니다.</p>
+    {loadError && <div role="alert" className="notice error">{loadError}<button onClick={() => load()}><BtnLabel icon="refresh">다시 시도</BtnLabel></button></div>}
+    <Feedback className="notice" text={message} />
+
+    <div className="stats network-stats">
+      <article><span>전체 발견</span><strong>{num(s.total)}</strong><small>ARP·프린터 기준</small></article>
+      <article><span>승인 대기</span><strong>{num(s.discovered)}</strong><small>DISCOVERED</small></article>
+      <article><span>등록됨</span><strong>{num(s.registered)}</strong><small>IT 장비 대장 반영</small></article>
+      <article><span>무시됨</span><strong>{num(s.ignored)}</strong><small>복구 가능</small></article>
+      <article><span>Agent 미설치 PC 후보</span><strong>{num(s.unmanaged_pc)}</strong><small>관리 대상 점검 필요</small></article>
+      <article><span>서브넷</span><strong>{num(s.subnets)}</strong><small>발견된 대역</small></article>
+    </div>
+
+    {form && <article className="panel network-form">
+      <div className="panel-heading"><div><h2>IT 장비 대장에 등록</h2><p>{form.ip} 장비를 등록합니다. 비워 두면 서버 기본값이 적용됩니다.</p></div></div>
+      <form onSubmit={submitRegister}>
+        <label>이름<input value={form.name} onChange={e => set("name", e.target.value)} maxLength={255} /></label>
+        <label>분류<select value={form.category} onChange={e => set("category", e.target.value)}>{Object.entries(CATEGORIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>설치 위치<input value={form.location} onChange={e => set("location", e.target.value)} placeholder="건물 · 층 · 실" /></label>
+        <label>담당 부서<input value={form.department} onChange={e => set("department", e.target.value)} /></label>
+        <label>담당자<input value={form.manager} onChange={e => set("manager", e.target.value)} /></label>
+        <div className="form-actions"><button type="button" onClick={() => setForm(null)}>취소</button><button type="submit" className="primary" disabled={busy}>등록</button></div>
+      </form>
+    </article>}
+
+    <div className="net-tabs" role="tablist" aria-label="네트워크 장비 보기">
+      {[["devices", "발견된 장비"], ["subnets", "서브넷"]].map(([k, l]) => <button key={k} role="tab" id={`net-tab-${k}`} aria-selected={tab === k} aria-controls={`net-panel-${k}`} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
+    </div>
+
+    {tab === "devices" && <article className="panel table" role="tabpanel" id="net-panel-devices" aria-labelledby="net-tab-devices">
+      <div className="panel-heading"><div><h2>발견된 장비</h2><p>체크박스로 여러 건을 선택해 일괄 등록·무시할 수 있습니다.{selCount > 0 && ` 선택 ${selCount}건 중 승인 대기 ${pending}건이 처리 대상입니다.`}</p></div>
+        <label className="net-filter">상태<select aria-label="상태 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value="">전체</option>{Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label></div>
+      <DataGrid label="발견된 장비 목록" loading={loading} rows={rows} columns={columns} pageSize={20} className="network-grid" multiSelect onSelectionChange={setSelected} getRowId={({ data }) => data.id}
+        empty={loadError ? "목록을 불러오지 못했습니다." : "발견된 장비가 없습니다. Agent가 이웃(ARP)·프린터 정보를 보고하면 여기에 표시됩니다."} /></article>}
+
+    {tab === "subnets" && <article className="panel table" role="tabpanel" id="net-panel-subnets" aria-labelledby="net-tab-subnets">
+      <div className="panel-heading"><div><h2>서브넷</h2><p>Agent가 속한 대역별 발견·관리 현황입니다.</p></div></div>
+      <DataGrid label="서브넷 목록" loading={loading} rows={subnets} columns={subnetColumns} pageSize={20} className="network-grid"
+        empty={loadError ? "목록을 불러오지 못했습니다." : "확인된 서브넷이 없습니다."} /></article>}
+  </section>;
+}

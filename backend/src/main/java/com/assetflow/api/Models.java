@@ -50,6 +50,14 @@ public final class Models {
       @NotBlank @Size(max = 255) String name, @Size(max = 255) String manufacturer, @Size(max = 8) String vendorId, @Size(max = 8) String productId,
       @Size(max = 255) String serialNo, @Size(max = 100) String deviceClass, @Size(max = 100) String service, Boolean present,
       OffsetDateTime firstInstallAt, OffsetDateTime lastArrivalAt, OffsetDateTime lastRemovalAt) {}
+  /** P0 네트워크 수집(Agent 0.3.5): 활성 NIC, 이웃(ARP) 표, 프린터. 전부 수동·로컬 정보다. null = 구버전 Agent 또는 수집 실패 → 기존 값 유지 */
+  public record NicInfo(@Size(max = 255) String name, @Size(max = 64) String ip, Integer prefixLength, @Size(max = 64) String gateway,
+      @Size(max = 16) List<@Size(max = 64) String> dns, @Size(max = 32) String mac) {}
+  public record Neighbor(@NotBlank @Size(max = 64) String ip, @NotBlank @Size(max = 32) String mac, @Size(max = 20) String state) {}
+  public record PrinterInfo(@NotBlank @Size(max = 255) String name, @Size(max = 255) String driver, @Size(max = 255) String port,
+      @Size(max = 64) String portIp, Boolean shared, Boolean isNetwork, Boolean isDefault) {}
+  public record NetworkReport(@Size(max = 8) List<@Valid NicInfo> interfaces, @Size(max = 512) List<@Valid Neighbor> neighbors,
+      @Size(max = 64) List<@Valid PrinterInfo> printers) {}
   public record Inventory(
       @NotBlank @Size(max = 255) String hostname, @Size(max = 255) String serialNo, @Size(max = 255) String manufacturer, @Size(max = 255) String model,
       @Size(max = 100) String deviceUuid, @Size(max = 255) String domainName, Boolean domainJoined,
@@ -65,7 +73,8 @@ public final class Models {
       List<@Valid Software> software,
       @Size(max = 64) List<@Valid Peripheral> peripherals, // null = 구버전 Agent 또는 수집 실패 → 기존 목록 유지
       @Size(max = 300) List<@Valid UsbDevice> usbDevices, // null = 구버전 Agent 또는 수집 실패 → 기존 목록 유지
-      @Size(max = 10) List<@Size(max = 300) String> collectionErrors) {}
+      @Size(max = 10) List<@Size(max = 300) String> collectionErrors,
+      @Valid NetworkReport network) {} // 0.3.5: null = 구버전 Agent 또는 수집 실패
   public record AssetManagement(
       @Size(max = 100) String assetTag, @Size(max = 30) String lifecycleStatus, @Size(max = 100) String category, @Size(max = 255) String location,
       @Size(max = 255) String assignedTo, @Size(max = 255) String vendor, LocalDate purchaseDate, BigDecimal purchaseCost,

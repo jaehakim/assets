@@ -19,10 +19,11 @@ import java.util.*;
 public class AgentController {
   private final JdbcTemplate db;
   private final AgentAuth auth;
+  private final NetworkDiscovery network;
   private final int softwareLimit; // CR-023
   private final boolean removalProtection; // Agent 0.3.1: 제거 보호 정책(킬 스위치 AGENT_REMOVAL_PROTECTION=false)
   public AgentController(JdbcTemplate db,AgentAuth auth,@Value("${assetflow.software-limit:2000}")int softwareLimit,
-      @Value("${assetflow.agent-removal-protection:true}")boolean removalProtection){this.db=db;this.auth=auth;this.softwareLimit=softwareLimit;this.removalProtection=removalProtection;}
+      @Value("${assetflow.agent-removal-protection:true}")boolean removalProtection){this.db=db;this.auth=auth;this.network=new NetworkDiscovery(db);this.softwareLimit=softwareLimit;this.removalProtection=removalProtection;}
 
   @PostMapping("/register")
   public ResponseEntity<?> register(@RequestHeader(value="X-Registration-Token",required=false)String key,@Valid @RequestBody Models.Register x,HttpServletRequest req){
@@ -138,6 +139,8 @@ public class AgentController {
     db.update("UPDATE asset SET software_count=?,software_truncated=? WHERE id=?",softwareCount,softwareCount>softwareLimit,id);
     if(x.peripherals()!=null)syncPeripherals(id,x.peripherals());
     if(x.usbDevices()!=null)syncUsbDevices(id,x.usbDevices());
+    // 0.3.5: 서브넷·이웃(ARP)·프린터. 실패해도 인벤토리 저장은 유지한다(수동 수집 정보라 다음 주기에 다시 온다).
+    if(x.network()!=null)network.syncSafely(agent,id,x.network());
     // 0.2.14: 수집 실패 사유(원격 진단). 정상 수집이면 지운다.
     db.update("UPDATE asset SET collection_errors=? WHERE id=?",x.collectionErrors()==null||x.collectionErrors().isEmpty()?null:truncate(String.join(" | ",x.collectionErrors()),2000),id);
     db.update("UPDATE agent SET last_seen_at=now() WHERE id=?",agent);

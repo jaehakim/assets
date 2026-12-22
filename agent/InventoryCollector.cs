@@ -23,6 +23,7 @@ public sealed class InventoryCollector
         var errors = new List<string>();
         var usb = UsbCollector.Collect(errors);
         var peripherals = PeripheralCollector.Collect(errors, usb); // 0.2.15: USB product names enrich keyboards/mice
+        var network = new NetworkCollector().Collect(errors); // 0.3.5: 실패 시 null + errors 메모
         return new Inventory(
             Environment.MachineName, S(bios, "SerialNumber"), S(cs, "Manufacturer"), S(cs, "Model"),
             S(product, "UUID"), S(cs, "Domain"), B(cs, "PartOfDomain"),
@@ -32,7 +33,7 @@ public sealed class InventoryCollector
             S(cpu, "Name"), I(cpu, "NumberOfCores"), I(cpu, "NumberOfLogicalProcessors"), L(cs, "TotalPhysicalMemory"),
             S(bios, "SMBIOSBIOSVersion"), ip, nic?.GetPhysicalAddress().ToString(),
             BitLocker(), Firewall(), Defender(), tpm.Present, tpm.Enabled, tpm.Version, SecureBoot(), disks, Software(),
-            peripherals, usb, errors.Count == 0 ? null : errors);
+            peripherals, usb, errors.Count == 0 ? null : errors, network);
     });
 
     private static ManagementBaseObject? Wmi(string name, params string[] fields)

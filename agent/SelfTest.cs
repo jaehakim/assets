@@ -47,6 +47,34 @@ internal static class SelfTest
                 if (inventory.CollectionErrors is { Count: > 0 } errs) missing.AddRange(errs);
                 return missing.Count == 0 ? "필수 수집 항목 확인" : throw new InvalidOperationException("수집 누락: " + string.Join(", ", missing));
             });
+        // 네트워크: NIC가 0이면 슬림 빌드에서 P/Invoke·NetworkInformation이 조용히 빈 것으로 본다. 이웃/프린터는 0건도 PASS
+        Step("network", () =>
+        {
+            var errs = new List<string>();
+            var net = new NetworkCollector().Collect(errs) ?? throw new InvalidOperationException("null " + string.Join(", ", errs));
+            if (net.Interfaces.Count == 0) throw new InvalidOperationException("NIC 0건 " + string.Join(", ", errs));
+            return $"NIC={net.Interfaces.Count} 이웃={net.Neighbors.Count} 프린터={net.Printers.Count}" + (errs.Count > 0 ? " 오류=" + string.Join(", ", errs) : "");
+        });
+        Step("network-rules", () =>
+        {
+            Func<string, System.Net.IPAddress> ip = System.Net.IPAddress.Parse; var self = new List<System.Net.IPAddress> { ip("192.168.0.5") };
+            var sub = new List<(System.Net.IPAddress, int)> { (ip("192.168.0.5"), 24) };
+            void Check(bool cond, string what) { if (!cond) throw new InvalidOperationException(what); }
+            Check(NetworkCollector.KeepNeighbor(ip("192.168.0.9"), "309C23E7A904", "REACHABLE", self, sub), "정상 이웃 제외됨");
+            Check(!NetworkCollector.KeepNeighbor(ip("192.168.0.9"), "01005E000001", "STALE", self, sub), "멀티캐스트 MAC");
+            Check(!NetworkCollector.KeepNeighbor(ip("192.168.0.9"), "FFFFFFFFFFFF", "STALE", self, sub), "브로드캐스트 MAC");
+            Check(!NetworkCollector.KeepNeighbor(ip("169.254.1.1"), "309C23E7A904", "STALE", self, sub), "169.254");
+            Check(!NetworkCollector.KeepNeighbor(ip("8.8.8.8"), "309C23E7A904", "STALE", self, sub), "공인 IP");
+            Check(!NetworkCollector.KeepNeighbor(ip("224.0.0.22"), "309C23E7A904", "STALE", self, sub), "224/4");
+            Check(!NetworkCollector.KeepNeighbor(ip("192.168.0.5"), "309C23E7A904", "STALE", self, sub), "자기 IP");
+            Check(!NetworkCollector.KeepNeighbor(ip("192.168.0.9"), "309C23E7A904", "INCOMPLETE", self, sub), "INCOMPLETE");
+            Check(!NetworkCollector.KeepNeighbor(ip("192.168.1.9"), "309C23E7A904", "STALE", self, sub), "다른 서브넷");
+            Check(NetworkCollector.NormalizeMac("30:9c-23.e7a904") == "309C23E7A904", "MAC 정규화");
+            Check(NetworkCollector.NormalizeMac(new byte[] { 0x30, 0x9C, 0x23, 0xE7, 0xA9, 0x04 }) == "309C23E7A904", "MAC 바이트");
+            Check(NetworkCollector.IsVirtualPrinter("Microsoft Print to PDF") && NetworkCollector.IsVirtualPrinter("OneNote (Desktop)") && !NetworkCollector.IsVirtualPrinter("HP LaserJet 400"), "가상 프린터");
+            Check(NetworkCollector.IsVirtualNic("vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter") && !NetworkCollector.IsVirtualNic("Ethernet", "Intel(R) I219-V"), "가상 NIC");
+            return "규칙 확인";
+        });
         Step("deserialize", () =>
         {
             var r = JsonSerializer.Deserialize<AgentRelease>("""{"version":"9.9.9","sha256":"AB","size":1,"downloadUrl":"x"}""", new JsonSerializerOptions(JsonSerializerDefaults.Web));

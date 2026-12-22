@@ -22,7 +22,13 @@ public record Inventory(
     List<DiskInfo> Disks, List<SoftwareInfo> Software,
     List<PeripheralInfo>? Peripherals, // 0.2.13: null = collection failed (server keeps the previous list)
     List<UsbDeviceInfo>? UsbDevices, // 0.2.14: present and previously connected USB devices; null = collection failed
-    List<string>? CollectionErrors); // 0.2.14: short failure notes for remote diagnosis
+    List<string>? CollectionErrors, // 0.2.14: short failure notes for remote diagnosis
+    NetworkReport? Network = null); // 0.3.5: NICs, ARP neighbors, printers; null = collection failed (server keeps previous values)
+public record NicInfo(string Name, string? Ip, int? PrefixLength, string? Gateway, List<string>? Dns, string? Mac);
+/// <summary>State: REACHABLE|STALE|DELAY|PROBE|PERMANENT. Mac: 12 uppercase hex digits, no separators.</summary>
+public record NeighborInfo(string Ip, string Mac, string State);
+public record PrinterInfo(string Name, string? Driver, string? Port, string? PortIp, bool? Shared, bool? IsNetwork, bool? IsDefault);
+public record NetworkReport(List<NicInfo> Interfaces, List<NeighborInfo> Neighbors, List<PrinterInfo> Printers);
 /// <summary>Heartbeat response: approved removal (0.3.0) and the server's removal-protection policy (0.3.1; null = not sent).</summary>
 public sealed record HeartbeatResult(bool UninstallApproved, long? UninstallRequestId, bool? Protection = null)
 {
