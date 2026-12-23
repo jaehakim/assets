@@ -693,7 +693,7 @@ input[type="file"]::file-selector-button { padding: 4px 12px; }
 .compliance-summary > article.danger > b { color: var(--c-danger); }
 @media (width <= 900px) { .stats.network-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* 조치 필요 카드: 값이 0보다 크면 왼쪽 강조선 + 값 색(색에만 의존하지 않도록 라벨·보조 문구는 그대로) */
-.stats.network-stats > article.attn { border-left: 3px solid var(--c-warn, #b45309); }
+.stats.network-stats > article.attn { box-shadow: inset 4px 0 0 var(--c-warn, #8a5a00); }
 .stats.network-stats > article.attn > :nth-child(2) { color: var(--c-warn, #b45309); }
 @media (width <= 900px) { .compliance-summary > article { padding: 12px 14px; } .stats:is(.equipment-stats, .network-stats) > article { padding: 12px 14px !important; } }
 @media (width <= 650px) { .stats:is(.equipment-stats, .network-stats) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
