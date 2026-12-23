@@ -231,13 +231,13 @@ export default function NetworkDevices({ kit }) {
     {loadError && <div role="alert" className="notice error">{loadError}<button onClick={() => load()}><BtnLabel icon="refresh">다시 시도</BtnLabel></button></div>}
     <Feedback className="notice" text={message} />
 
-    <div className="stats network-stats">
-      <article><span>전체 발견</span><strong>{num(s.total)}</strong><small>ARP·프린터 기준</small></article>
-      <article><span>승인 대기</span><strong>{num(s.discovered)}</strong><small>발견됨 · 검토 필요</small></article>
-      <article><span>등록됨</span><strong>{num(s.registered)}</strong><small>IT 장비 대장 반영</small></article>
+    <div className="stats network-stats" role="group" aria-label="네트워크 장비 현황 요약">
+      <article className={s.discovered > 0 ? "attn" : ""}><span>승인 대기</span><strong>{num(s.discovered)}</strong><small>발견됨 · 검토 필요</small></article>
+      <article className={s.unmanaged_pc > 0 ? "attn" : ""}><span>Agent 미설치 PC 후보</span><strong>{num(s.unmanaged_pc)}</strong><small>관리 대상 점검 필요</small></article>
+      <article className={s.unclassified > 0 ? "attn" : ""}><span>유형 미확인</span><strong>{num(s.unclassified)}</strong><small>직접 지정 또는 규칙 필요</small></article>
+      <article><span>전체 발견</span><strong>{num(s.total)}</strong><small>ARP·프린터·스캔 기준</small></article>
+      <article><span>등록됨</span><strong>{num(s.registered)}</strong><small>IT 장비 대장 반영 · 목록 기본 제외</small></article>
       <article><span>무시됨</span><strong>{num(s.ignored)}</strong><small>복구 가능</small></article>
-      <article><span>Agent 미설치 PC 후보</span><strong>{num(s.unmanaged_pc)}</strong><small>관리 대상 점검 필요</small></article>
-      <article><span>유형 미확인</span><strong>{num(s.unclassified)}</strong><small>제조사 규칙 없음 · 직접 지정 필요</small></article>
       <article><span>임의 MAC</span><strong>{num(s.random_mac)}</strong><small>스마트폰·가상 NIC 추정</small></article>
       <article><span>서브넷</span><strong>{num(s.subnets)}</strong><small>발견된 대역</small></article>
     </div>
