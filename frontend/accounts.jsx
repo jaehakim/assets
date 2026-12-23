@@ -116,6 +116,9 @@ export default function AdminAccounts({ kit }) {
       <div className="list-metrics"><button onClick={load} disabled={loading}><BtnLabel icon="refresh">새로고침</BtnLabel></button></div></div>
     <Feedback className="notice" text={message} />
 
+    <article className="panel table"><div className="panel-heading"><div><h2>계정 목록</h2><p>OTP 미설정 계정은 비밀번호만으로 로그인됩니다. 5회 연속 실패하면 15분간 잠깁니다.</p></div></div>
+      <DataGrid label="관리자 계정 목록" loading={loading} rows={rows} columns={columns} pageSize={20} className="accounts-grid" empty="등록된 관리자 계정이 없습니다." /></article>
+
     <div className="account-cards">
       <article className="panel">
         <div className="panel-heading"><div><h2>내 보안 · 2단계 인증(OTP)</h2><p>{me ? `${me.username}${me.displayName ? ` (${me.displayName})` : ""}` : "불러오는 중…"}</p></div>
@@ -174,7 +177,5 @@ export default function AdminAccounts({ kit }) {
       </article>
     </div>
 
-    <article className="panel table"><div className="panel-heading"><div><h2>계정 목록</h2><p>OTP 미설정 계정은 비밀번호만으로 로그인됩니다. 5회 연속 실패하면 15분간 잠깁니다.</p></div></div>
-      <DataGrid label="관리자 계정 목록" loading={loading} rows={rows} columns={columns} pageSize={20} className="accounts-grid" empty="등록된 관리자 계정이 없습니다." /></article>
   </section>;
 }

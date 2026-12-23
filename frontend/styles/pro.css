@@ -718,3 +718,11 @@ input[type="file"]::file-selector-button { padding: 4px 12px; }
 .empty-state-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-h); padding: 0 14px; border: 1px solid var(--pro-line-strong); border-radius: var(--pro-r-md); background: var(--pro-surface); color: var(--pro-text); font-size: 13.5px; font-weight: 550; box-shadow: var(--pro-shadow-1); cursor: pointer; }
 .empty-state-actions button:hover:not(:disabled) { background: var(--pro-surface-2); border-color: #b9c3d3; }
 @media (width <= 650px) { .empty-state-actions { width: 100%; } .empty-state-actions button { flex: 1 1 140px; } }
+
+/* 네트워크 장비: 요약 카드는 한 줄형(라벨 ↔ 값)으로 압축해 주요 목록이 먼저 보이게 한다. 보조 설명은 title(툴팁)로 제공 */
+.stats.network-stats { gap: 8px; margin-bottom: 10px; }
+.stats.network-stats > article { min-height: 0 !important; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 14px !important; }
+.stats.network-stats > article > :nth-child(1) { font-size: 13px; }
+.stats.network-stats > article > :nth-child(2) { font-size: 20px; }
+.stats.network-stats > article > :nth-child(3) { display: none; }
+.stats.network-stats > article.attn::after { top: 8px; bottom: 8px; }

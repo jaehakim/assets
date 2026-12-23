@@ -227,19 +227,19 @@ export default function NetworkDevices({ kit }) {
         <button onClick={() => load()} disabled={loading} aria-label="목록 새로고침"><BtnLabel icon="refresh">새로고침</BtnLabel></button>
       </div>
     </div>
-    <p className="net-info" role="note">이 목록은 각 PC가 이미 통신한 이웃(ARP)과 프린터 정보를 모은 것이라 서브넷의 모든 장비가 보이지는 않습니다. 서브넷 탭의 [지금 스캔]으로 필요할 때 그 서브넷의 장비(프린터·공유기 포함)를 직접 찾을 수 있습니다.</p>
+    <p className="net-info" role="note">이 목록은 PC가 이미 통신한 이웃(ARP)·프린터 기준이라 일부 장비만 보입니다. 서브넷 탭의 [지금 스캔]으로 전체 장비를 찾을 수 있습니다.</p>
     {loadError && <div role="alert" className="notice error">{loadError}<button onClick={() => load()}><BtnLabel icon="refresh">다시 시도</BtnLabel></button></div>}
     <Feedback className="notice" text={message} />
 
     <div className="stats network-stats" role="group" aria-label="네트워크 장비 현황 요약">
-      <article className={s.discovered > 0 ? "attn" : ""}><span>승인 대기</span><strong>{num(s.discovered)}</strong><small>발견됨 · 검토 필요</small></article>
-      <article className={s.unmanaged_pc > 0 ? "attn" : ""}><span>Agent 미설치 PC 후보</span><strong>{num(s.unmanaged_pc)}</strong><small>관리 대상 점검 필요</small></article>
-      <article className={s.unclassified > 0 ? "attn" : ""}><span>유형 미확인</span><strong>{num(s.unclassified)}</strong><small>직접 지정 또는 규칙 필요</small></article>
-      <article><span>전체 발견</span><strong>{num(s.total)}</strong><small>ARP·프린터·스캔 기준</small></article>
-      <article><span>등록됨</span><strong>{num(s.registered)}</strong><small>IT 장비 대장 반영 · 목록 기본 제외</small></article>
-      <article><span>무시됨</span><strong>{num(s.ignored)}</strong><small>복구 가능</small></article>
-      <article><span>임의 MAC</span><strong>{num(s.random_mac)}</strong><small>스마트폰·가상 NIC 추정</small></article>
-      <article><span>서브넷</span><strong>{num(s.subnets)}</strong><small>발견된 대역</small></article>
+      <article title="발견됨 · 검토 필요" className={s.discovered > 0 ? "attn" : ""}><span>승인 대기</span><strong>{num(s.discovered)}</strong><small>발견됨 · 검토 필요</small></article>
+      <article title="관리 대상 점검 필요" className={s.unmanaged_pc > 0 ? "attn" : ""}><span>Agent 미설치 PC 후보</span><strong>{num(s.unmanaged_pc)}</strong><small>관리 대상 점검 필요</small></article>
+      <article title="직접 지정 또는 규칙 필요" className={s.unclassified > 0 ? "attn" : ""}><span>유형 미확인</span><strong>{num(s.unclassified)}</strong><small>직접 지정 또는 규칙 필요</small></article>
+      <article title="ARP·프린터·스캔 기준"><span>전체 발견</span><strong>{num(s.total)}</strong><small>ARP·프린터·스캔 기준</small></article>
+      <article title="IT 장비 대장 반영 · 목록 기본 제외"><span>등록됨</span><strong>{num(s.registered)}</strong><small>IT 장비 대장 반영 · 목록 기본 제외</small></article>
+      <article title="복구 가능"><span>무시됨</span><strong>{num(s.ignored)}</strong><small>복구 가능</small></article>
+      <article title="스마트폰·가상 NIC 추정"><span>임의 MAC</span><strong>{num(s.random_mac)}</strong><small>스마트폰·가상 NIC 추정</small></article>
+      <article title="발견된 대역"><span>서브넷</span><strong>{num(s.subnets)}</strong><small>발견된 대역</small></article>
     </div>
 
     {cform && <article className="panel network-form">
