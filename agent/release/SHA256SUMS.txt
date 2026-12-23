@@ -1,1 +1,1 @@
-6699e7efd72f1f7d06eb4b7fb5f9a7fd5b4382edcf7297d48c55169f2145d4fd  agent/release/AssetFlow.Agent.exe
+a2bfa364fbde9239ee79ef350aa90ad8c79f50dfcf50ec6f0ea344d0362d2027  agent/release/AssetFlow.Agent.exe
