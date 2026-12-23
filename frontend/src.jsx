@@ -1733,7 +1733,7 @@ function AgentAccessCard({ data, onChanged }) {
 const installResult = { PASSED: ["ok", "점검 통과"], BLOCKED: ["danger", "설치 차단"], INSTALLED: ["ok", "설치 확인"], ROLLED_BACK: ["warn", "롤백"], FAILED: ["danger", "설치 후 점검 실패"] };
 const installKind = { UPDATE: "자동 업데이트", INSTALL: "신규·재설치", REPAIR: "복구 설치" };
 const installStage = { PRECHECK: "설치 전 점검", POSTCHECK: "설치 후 점검" };
-const checkLabels = { ADMIN: "관리자 권한", OS: "운영체제", REGISTER: "서버 등록", SIZE: "파일 크기", SHA256: "SHA-256 무결성", PE: "실행 파일 형식", FILE_VERSION: "실행 파일 버전", SIGNATURE: "코드 서명", AV_PROBE: "백신 격리·차단 확인", DISK: "디스크 여유 공간", EXISTING: "기존 설치" };
+const checkLabels = { ADMIN: "관리자 권한", OS: "운영체제", REGISTER: "서버 등록", SIZE: "파일 크기", SHA256: "SHA-256 무결성", PE: "실행 파일 형식", FILE_VERSION: "실행 파일 버전", SIGNATURE: "코드 서명", AV_PROBE: "백신 격리·차단 확인", EXEC_PROBE: "실행 가능 확인(응용 프로그램 제어)", DISK: "디스크 여유 공간", EXISTING: "기존 설치" };
 const checkTone = { PASS: "ok", WARN: "warn", FAIL: "danger" };
 const parseChecks = (v) => { try { const x = typeof v === "string" ? JSON.parse(v) : v; return Array.isArray(x) ? x : []; } catch { return []; } };
 const InstallResultBadge = ({ value }) => { const [tone, label] = installResult[value] || ["neutral", value]; return <StatusBadge tone={tone}>{label}</StatusBadge>; };

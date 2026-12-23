@@ -147,6 +147,8 @@ Windows 서비스는 활성 사용자 세션의 트레이 앱을 주기적으로
 - Agent 0.3.6: 이미 설치된 Agent가 `agent.json`에 저장한 구 주소를 시작 시 신 주소로 자동 이전(호스트만 치환, `tray.json` 동시 갱신). 재설치 불필요. 자동 업데이트로 0.3.6을 받으면 적용됨
 - Frontend: 시스템 가이드의 점검 명령·도메인 표기 갱신, **Agent 배포 화면에 "설치·재설치 방법"**(한 줄 설치 스크립트·0.3.6 자동 이전·보호 Agent 재설치 절차·-Force·무인 배포) 추가
 - Agent 배포 › 등록된 Agent 버전: 변경내역은 한 줄 요약으로 표시하고 **[상세보기] 모달**에서 전체 내용·파일·SHA-256 확인, 업데이트 토큰으로 변경내역 수정(`PUT /api/v1/admin/agent-releases/{version}/notes`). 변경내역에 파일 경로를 입력하면 등록·수정 모두 거부(0.3.3~0.3.5에 경로가 저장된 사례 재발 방지), Flyway `V14`이 0.3.2·0.3.4·0.3.5의 경로 값을 실제 내용으로 보정
+- Agent 0.3.7 / Backend 0.6.0 / Frontend 0.9.0 — **서브넷 ARP 스캔(필요할 때 실행)**: 네트워크 장비 › 서브넷 탭의 [지금 스캔]으로 관리자가 요청하면, 그 서브넷에 속한 온라인 Agent PC 1대가 하트비트로 작업을 받아 `SendARP`로 서브넷 전체에 ARP 요청을 보내고 응답한 장비(프린터·공유기 포함)의 IP·MAC·역방향 DNS 이름을 보고합니다. 상시 스캔 없음, 이 PC의 NIC가 속한 사설 대역(/22~/30)만 허용(서버가 다른 대역을 지시해도 Agent가 거부), 동시 32개·전체 4분 제한. Flyway `V15`(network_scan), `POST /api/v1/admin/network/subnets/scan`, `GET .../scans`, Agent `POST /api/v1/agents/network-scan`. 로컬 진단: `AssetFlow.Agent.exe --scan <CIDR>`. 하트비트 JSON 파서가 숫자가 아닌 id에서 예외를 던지던 문제도 방어 처리
+- `install.ps1`: 설치 전 점검에 **실행 확인(EXEC_PROBE)** 추가 — 내려받은 Agent를 Program Files 안 임시 위치에서 `--selftest`로 한 번 실행해 Smart App Control·WDAC·AppLocker 차단을 설치 전에 감지하고, 차단이면 종료 코드 **8**로 중단(기존 설치 변경 없음). 그 밖의 시작 문제는 경고로만 기록. `-SkipExecProbe`로 생략 가능
 - Backend 0.5.0 / Frontend 0.8.0 — 네트워크 장비 제조사·유형 식별 고도화(문서 29 A단계): IEEE OUI 전체 DB(약 59,000건, `backend/tools/build-oui.py`로 갱신) 내장, 제조사→유형 규칙(PRINTER·NETWORK·SERVER·CCTV·MOBILE·IOT·PC), 판별 근거·신뢰도(높음/보통/낮음) 표시, 관리자 유형 수정·일괄 지정·"자동으로 되돌리기", 규칙 저장(OUI/제조사)과 재판별, 임의 MAC·유형 미확인 집계. Flyway `V13`
 - 서버 측 작업(코드 외): Nginx Proxy Manager에 `it.ejudata.co.kr` Proxy Host·TLS 인증서 추가. 구 도메인은 모든 Agent가 0.3.6으로 올라올 때까지 유지 권장
 

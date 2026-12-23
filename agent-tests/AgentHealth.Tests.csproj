@@ -15,6 +15,9 @@
     <Compile Include="../agent/UpdatePlan.cs" Link="UpdatePlan.cs" />
     <Compile Include="../agent/InstallChecks.cs" Link="InstallChecks.cs" />
     <Compile Include="../agent/ApiUrlMigration.cs" Link="ApiUrlMigration.cs" />
+    <Compile Include="../agent/NetworkCollector.cs" Link="NetworkCollector.cs" />
+    <Compile Include="../agent/SubnetScanner.cs" Link="SubnetScanner.cs" />
+    <PackageReference Include="System.Management" Version="8.0.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 </Project>

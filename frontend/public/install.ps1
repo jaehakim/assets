@@ -19,12 +19,13 @@
 .PARAMETER Silent     No prompts / no pause. Env: ASSETFLOW_SILENT=1. Output goes to the log file only (plus exit code).
 .PARAMETER DryRun     Validate OS, admin, server reachability and token format only. Nothing is registered or changed.
 .PARAMETER SkipAvProbe  Skip the 20 s antivirus quarantine probe (mass deployment with a pre-approved hash).
+.PARAMETER SkipExecProbe  Skip the execution probe (the downloaded Agent is started once with --selftest from the install location to detect Smart App Control / WDAC / AppLocker blocks).
 .PARAMETER NoPopup    Do not show message boxes (interactive runs show one when administrator rights or a user action are needed, and at the end).
 .PARAMETER Force      Reinstall (new device identity) even when a healthy Agent is already running. Default: leave it untouched (exit 0),
                      which makes repeated GPO/Intune runs safe.
 
   Exit codes: 0 OK (also: already installed and running - nothing changed) | 1 failed | 2 not elevated | 3 token missing/invalid | 4 pre-install checks blocked
-              5 protected Agent already running (nothing changed) | 6 server unreachable / registration failed | 7 Agent did not start
+              5 protected Agent already running (nothing changed) | 6 server unreachable / registration failed | 7 Agent did not start | 8 Agent blocked by an application control policy
 #>
 [CmdletBinding()]
 param(
@@ -33,6 +34,7 @@ param(
     [switch]$Silent = ($env:ASSETFLOW_SILENT -in @('1', 'true', 'yes')),
     [switch]$DryRun,
     [switch]$SkipAvProbe,
+    [switch]$SkipExecProbe,
     [switch]$NoPopup,
     [switch]$Force
 )
@@ -207,6 +209,7 @@ function New-Check($Checks, [string]$Name, [bool]$Ok, [string]$Detail, [switch]$
 }
 
 $exit = 0
+$script:ExecBlocked = $false
 try {
     $ApiUrl = $ApiUrl.Trim().TrimEnd('/')
     Write-Banner
@@ -222,7 +225,7 @@ try {
         if (-not [string]::IsNullOrWhiteSpace($Token)) { $env:ASSETFLOW_TOKEN = $Token }
         $env:ASSETFLOW_API_URL = $ApiUrl
         $ps = if ($PSVersionTable.PSVersion.Major -ge 7) { 'pwsh.exe' } else { 'powershell.exe' }
-        $inner = if ($PSCommandPath) { "& '$PSCommandPath' -ApiUrl '$ApiUrl'" + $(if ($Force) { ' -Force' } else { '' }) + $(if ($SkipAvProbe) { ' -SkipAvProbe' } else { '' }) }
+        $inner = if ($PSCommandPath) { "& '$PSCommandPath' -ApiUrl '$ApiUrl'" + $(if ($Force) { ' -Force' } else { '' }) + $(if ($SkipAvProbe) { ' -SkipAvProbe' } else { '' }) + $(if ($SkipExecProbe) { ' -SkipExecProbe' } else { '' }) }
                  else { "irm '$ApiUrl/install.ps1' | iex" }
         try { Start-Process -FilePath $ps -Verb RunAs -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-NoExit', '-Command', $inner) -ErrorAction Stop }
         catch { Remove-Item Env:\ASSETFLOW_TOKEN -ErrorAction SilentlyContinue; Stop-Install 2 'Administrator approval (UAC) was cancelled. Run again and choose Yes.' }
@@ -299,6 +302,35 @@ try {
         try { if (Test-Path -LiteralPath $file) { $ok = ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash -eq $hash); $d = 'file intact after 20s' } } catch { $d = 'file access blocked' }
         New-Check $checks 'AV_PROBE' $ok $d
     }
+    # 실행 가능 여부 확인: Smart App Control·WDAC·AppLocker 같은 응용 프로그램 제어가 서명 없는 Agent 실행을 막으면
+    # 설치 후 서비스가 시작되지 못한다(종료 코드 7). 실제 설치 위치(Program Files)에서 한 번 실행해 설치 전에 알아낸다.
+    # 정책 차단만 FAIL(기존 설치는 그대로 유지)이고, 그 밖의 시작 문제·selftest 비정상 종료는 WARN으로 기록만 한다.
+    if (-not $SkipExecProbe) {
+        $probeDir = Join-Path $env:ProgramFiles 'AssetFlow'
+        $probe = Join-Path $probeDir ('probe-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.exe')
+        $pok = $true; $pwarn = $false; $pd = 'started from the install location (--selftest)'
+        try {
+            New-Item -ItemType Directory -Force $probeDir | Out-Null
+            Copy-Item -LiteralPath $file -Destination $probe -Force
+            $pp = Start-Process -FilePath $probe -ArgumentList '--selftest' -PassThru -WindowStyle Hidden -ErrorAction Stop
+            if ($pp.WaitForExit(90000)) { if ($pp.ExitCode -ne 0) { $pok = $false; $pwarn = $true; $pd = "started, selftest exit code $($pp.ExitCode)" } }
+            else { try { $pp.Kill(); $pp.WaitForExit(5000) | Out-Null } catch { }; $pok = $false; $pwarn = $true; $pd = 'started, selftest did not finish within 90 s' }
+        } catch {
+            $ie = $_.Exception; while ($ie.InnerException) { $ie = $ie.InnerException }
+            $native = if ($ie -is [System.ComponentModel.Win32Exception]) { $ie.NativeErrorCode } else { 0 }
+            $pmsg = ($_.Exception.Message -replace '\s+', ' ').Trim()
+            $pok = $false
+            if ((@(1260, 1261) -contains $native) -or ($pmsg -match 'Application Control|blocked this file|Group Policy|AppLocker|응용 프로그램 제어|그룹 정책')) { $pd = 'BLOCKED by an application control policy (Smart App Control / WDAC / AppLocker): ' + $pmsg }
+            else { $pwarn = $true; $pd = 'could not start (' + $native + '): ' + $pmsg }
+            if ($pd.Length -gt 280) { $pd = $pd.Substring(0, 280) }
+        }
+        finally {
+            Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
+            try { if ((Test-Path -LiteralPath $probeDir) -and -not (Get-ChildItem -LiteralPath $probeDir -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $probeDir -Force -ErrorAction SilentlyContinue } } catch { }
+        }
+        New-Check $checks 'EXEC_PROBE' $pok $pd -Warn:$pwarn
+        if (-not $pok -and -not $pwarn) { $script:ExecBlocked = $true }
+    }
     $free = (Get-PSDrive $env:ProgramFiles.Substring(0, 1)).Free
     New-Check $checks 'DISK' ($free -gt 3 * $len) (('{0:N0}' -f ($free / 1MB)) + ' MB free')
     $from = $null
@@ -312,6 +344,7 @@ try {
         Invoke-RestMethod -Method Post -Uri "$ApiUrl/api/v1/agents/install-report" -Headers $auth -ContentType 'application/json; charset=utf-8' `
             -Body ([Text.Encoding]::UTF8.GetBytes(($report | ConvertTo-Json -Depth 4))) -TimeoutSec 30 | Out-Null
     } catch { Write-Log ('pre-check report not sent: ' + $_.Exception.Message) 'WARN' }
+    if ($script:ExecBlocked) { Stop-Install 8 'Windows blocked the Agent from running (Smart App Control / application control policy); nothing was changed.' }
     if ($blocked) { Stop-Install 4 'Pre-install checks failed; the existing Agent was not changed.' }
 
     # 4) Replace the installation
@@ -394,7 +427,8 @@ if ($exit -ne 0 -and -not $Silent) {
         4 { @('설치 전 점검에서 차단되었습니다. (기존 설치는 변경되지 않았습니다)', '위 로그의 FAIL 항목을 확인하세요. 백신이 파일을 막았다면 IT 담당자에게 예외 등록을 요청하세요.') }
         5 { @('보호된 Agent가 이미 실행 중입니다. (아무것도 변경하지 않았습니다)', '재설치가 필요하면 관리 콘솔에서 "Agent 제거 승인"을 받은 뒤 제거하고 다시 설치하세요.') }
         6 { @('서버 연결 또는 등록에 실패했습니다.', '인터넷/프록시/방화벽에서 ' + $ApiUrl + ' 접속이 허용되는지 확인하세요.', '브라우저로 ' + $ApiUrl + ' 가 열리는지 확인하고, 토큰도 다시 확인하세요.') }
-        7 { @('서비스가 시작되지 않았습니다.', '로그 폴더를 확인하세요: C:\ProgramData\AssetFlow\logs', '백신이 서비스 실행을 막고 있지 않은지 IT 담당자에게 문의하세요.') }
+        7 { @('서비스가 시작되지 않았습니다.', '로그 폴더를 확인하세요: C:\ProgramData\AssetFlow\logs', '백신 또는 Windows 응용 프로그램 제어(Smart App Control·WDAC)가 실행을 막고 있지 않은지 IT 담당자에게 문의하세요.') }
+        8 { @('Windows가 Agent 실행을 차단했습니다. (아무것도 변경하지 않았습니다)', 'Smart App Control 또는 회사의 응용 프로그램 제어(WDAC/AppLocker) 정책이 서명 없는 Agent를 막고 있습니다.', 'IT 담당자에게 AssetFlow.Agent.exe 허용(게시자·해시·경로 규칙)을 요청하세요. 개별 PC는 Windows 보안 > 앱 및 브라우저 컨트롤 > Smart App Control 을 끄면 됩니다(끄면 되돌릴 수 없음).') }
         default { @('설치 중 오류가 발생했습니다.', '아래 로그 파일을 IT 담당자에게 전달해 주세요.') }
     }
     Write-Host ''; Write-Host ('=' * 64) -ForegroundColor Red

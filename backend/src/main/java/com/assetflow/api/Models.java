@@ -53,7 +53,13 @@ public final class Models {
   /** P0 네트워크 수집(Agent 0.3.5): 활성 NIC, 이웃(ARP) 표, 프린터. 전부 수동·로컬 정보다. null = 구버전 Agent 또는 수집 실패 → 기존 값 유지 */
   public record NicInfo(@Size(max = 255) String name, @Size(max = 64) String ip, Integer prefixLength, @Size(max = 64) String gateway,
       @Size(max = 16) List<@Size(max = 64) String> dns, @Size(max = 32) String mac) {}
-  public record Neighbor(@NotBlank @Size(max = 64) String ip, @NotBlank @Size(max = 32) String mac, @Size(max = 20) String state) {}
+  public record Neighbor(@NotBlank @Size(max = 64) String ip, @NotBlank @Size(max = 32) String mac, @Size(max = 20) String state, @Size(max = 255) String name) {
+    public Neighbor(String ip, String mac, String state) { this(ip, mac, state, null); }
+  }
+  /** 서브넷 ARP 스캔 결과(Agent 0.3.7): 응답한 호스트(IP·MAC·역방향 DNS 이름). error 가 있으면 스캔 실패. */
+  public record ScanHost(@NotBlank @Size(max = 64) String ip, @NotBlank @Size(max = 32) String mac, @Size(max = 255) String name) {}
+  public record ScanReport(@jakarta.validation.constraints.NotNull Long scanId, @Size(max = 300) String error,
+      @Size(max = 8) List<@Valid NicInfo> interfaces, @Size(max = 1100) List<@Valid ScanHost> hosts) {}
   public record PrinterInfo(@NotBlank @Size(max = 255) String name, @Size(max = 255) String driver, @Size(max = 255) String port,
       @Size(max = 64) String portIp, Boolean shared, Boolean isNetwork, Boolean isDefault) {}
   public record NetworkReport(@Size(max = 8) List<@Valid NicInfo> interfaces, @Size(max = 512) List<@Valid Neighbor> neighbors,

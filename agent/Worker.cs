@@ -3,7 +3,7 @@ using System.Net;
 namespace AssetFlow.Agent;
 
 public sealed class Worker(AgentClient client, AgentState state, InventoryCollector collector,
-    UpdateService updater, UninstallService uninstaller, AgentHealth health, ILogger<Worker> log) : BackgroundService
+    UpdateService updater, UninstallService uninstaller, ScanService scanner, AgentHealth health, ILogger<Worker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -23,6 +23,7 @@ public sealed class Worker(AgentClient client, AgentState state, InventoryCollec
                 uninstaller.ApplyPolicy(heartbeat.Protection); // 0.3.1: protection only after a successful server round trip
                 try { await updater.ReportPendingInstall(heartbeat.Protection, ct); } // 0.3.1: post-install checks (retried next heartbeat on failure)
                 catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning(e, "Post-install report failed; retrying with the next heartbeat"); }
+                if (heartbeat.Scan is { } scan) scanner.Start(scan, ct); // 0.3.7: 필요할 때만(관리자 요청) 서브넷 ARP 스캔, 백그라운드 실행
                 if (heartbeat.UninstallApproved) await uninstaller.ExecuteApproved(heartbeat.UninstallRequestId, ct); // 0.3.0 approved removal
             }, TimeSpan.FromMinutes(5), ct),
             Loop("업데이트", () => updater.CheckAndApply(ct),

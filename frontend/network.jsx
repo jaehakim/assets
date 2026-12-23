@@ -10,6 +10,7 @@ const BASE = "/api/v1/admin/network";
 const TYPES = { PRINTER: "프린터", NETWORK: "네트워크 장비", PC: "PC", SERVER: "서버", CCTV: "CCTV", MOBILE: "모바일 기기", IOT: "IoT 장비", UNKNOWN: "미확인" };
 const TYPE_TONE = { PRINTER: "info", NETWORK: "info", PC: "neutral", SERVER: "info", CCTV: "info", MOBILE: "neutral", IOT: "neutral", UNKNOWN: "neutral" };
 const CONFIDENCE = { HIGH: ["높음", "ok"], MEDIUM: ["보통", "info"], LOW: ["낮음", "warn"], NONE: ["근거 없음", "neutral"] };
+const SCAN_STATUS = { PENDING: ["대기 중", "warn"], RUNNING: ["스캔 중", "info"], DONE: ["완료", "ok"], FAILED: ["실패", "danger"], EXPIRED: ["시간 초과", "neutral"] };
 const RULE_KIND = { OUI: "MAC 제조사 코드(OUI)", VENDOR: "제조사 이름" };
 const TYPE_FILTERS = { "": "전체 유형", UNKNOWN: "미확인(임의 MAC 제외)", RANDOM: "임의 MAC(스마트폰 등)", ...TYPES };
 const STATUSES = { DISCOVERED: "승인 대기", REGISTERED: "등록됨", IGNORED: "무시됨" };
@@ -83,6 +84,12 @@ export default function NetworkDevices({ kit }) {
     setBusy(true);
     try { await post(`/devices/${r.id}/unlock`); setMessage(`${r.ip} 장비를 자동 판별로 되돌렸습니다.`); await load(); }
     catch (err) { setMessage(`처리 실패: ${errText(err)}`); } finally { setBusy(false); }
+  }
+  async function scanSubnet(r) {
+    if (!confirm(`${r.cidr} 서브넷을 스캔합니다.\n\n이 서브넷에 속한 PC(Agent) 1대가 ARP 요청을 보내 응답하는 장비를 찾습니다(스캔은 약 1~2분).\nAgent가 다음 통신할 때 시작되므로 최대 5분 걸릴 수 있습니다. 계속하시겠습니까?`)) return;
+    setBusy(true);
+    try { await post("/subnets/scan", { cidr: r.cidr }); setMessage(`${r.cidr} 스캔을 요청했습니다. Agent가 응답하면 자동으로 진행 상태가 갱신됩니다.`); await load(); }
+    catch (err) { setMessage(`스캔 요청 실패: ${errText(err)}`); } finally { setBusy(false); }
   }
   async function reclassify() {
     if (!confirm("직접 지정하지 않은 모든 장비를 현재 제조사 DB·규칙으로 다시 판별합니다. 계속하시겠습니까?")) return;
@@ -168,11 +175,31 @@ export default function NetworkDevices({ kit }) {
   const subnetColumns = useMemo(() => [
     { field: "cidr", headerName: "서브넷(CIDR)", minWidth: 160, pinned: "left", cellClass: "mono" },
     { field: "gateway", headerName: "게이트웨이", minWidth: 140, cellClass: "mono", valueFormatter: dash },
-    { field: "agent_count", headerName: "Agent 수", width: 110, type: "rightAligned" },
+    { field: "agent_count", headerName: "Agent 수", width: 100, type: "rightAligned" },
+    { field: "online_agents", headerName: "온라인", width: 90, type: "rightAligned", valueFormatter: ({ value }) => value ?? 0 },
     { field: "device_count", headerName: "발견 장비 수", width: 130, type: "rightAligned" },
     { field: "managed_count", headerName: "관리 중 장비 수", width: 150, type: "rightAligned" },
     { field: "last_seen_at", headerName: "마지막 확인", minWidth: 170, valueFormatter: ({ value }) => when(value) },
-  ], []);
+    { field: "scan_status", headerName: "최근 스캔", minWidth: 280, valueGetter: ({ data }) => data.scan_status ? `${SCAN_STATUS[data.scan_status]?.[0] || data.scan_status} ${when(data.scan_finished_at || data.scan_requested_at)}` : "-",
+      tooltipValueGetter: ({ data }) => data?.scan_error || (data?.scan_agent ? `수행 PC: ${data.scan_agent}` : ""),
+      cellRenderer: ({ data }) => {
+        if (!data.scan_status) return <span className="muted">스캔한 적 없음</span>;
+        const [label, tone] = SCAN_STATUS[data.scan_status] || [data.scan_status, "neutral"];
+        const detail = data.scan_status === "DONE" ? ` ${data.scan_found ?? 0}대 응답 · 신규 ${data.scan_new ?? 0}대`
+          : data.scan_status === "FAILED" ? ` ${data.scan_error || ""}` : "";
+        return <span title={data.scan_agent ? `수행 PC: ${data.scan_agent}` : ""}><StatusBadge tone={tone}>{label}</StatusBadge>{detail} <span className="muted">{when(data.scan_finished_at || data.scan_requested_at)}</span></span>;
+      } },
+    { headerName: "작업", colId: "actions", headerClass: "no-trigger", width: 150, filter: false, sortable: false, pinned: "right",
+      cellRenderer: ({ data: r }) => { const active = r.scan_status === "PENDING" || r.scan_status === "RUNNING";
+        return <button className="grid-action" disabled={busy || active || !r.online_agents} title={!r.online_agents ? "최근 15분 내 통신한 Agent PC가 없습니다" : active ? "스캔이 진행 중입니다" : "이 서브넷의 장비를 지금 스캔"} aria-label={`${r.cidr} 서브넷 지금 스캔`} onClick={() => scanSubnet(r)}><BtnLabel icon="sync">지금 스캔</BtnLabel></button>; } },
+  ], [busy]);
+
+  // 스캔 진행 중에는 15초마다 상태를 새로 고친다(결과가 오면 발견 장비 목록도 함께 갱신됨)
+  useEffect(() => {
+    if (!subnets.some(x => x.scan_status === "PENDING" || x.scan_status === "RUNNING")) return;
+    const t = setInterval(() => load(), 15000);
+    return () => clearInterval(t);
+  }, [subnets]);
 
   const ruleColumns = useMemo(() => [
     { field: "match_kind", headerName: "기준", width: 190, valueFormatter: ({ value }) => RULE_KIND[value] || value },
@@ -199,7 +226,7 @@ export default function NetworkDevices({ kit }) {
         <button onClick={() => load()} disabled={loading} aria-label="목록 새로고침"><BtnLabel icon="refresh">새로고침</BtnLabel></button>
       </div>
     </div>
-    <p className="net-info" role="note">이 목록은 각 PC가 이미 통신한 이웃(ARP)과 프린터 정보를 모은 것이라 서브넷의 모든 장비가 보이지는 않습니다. 전체 탐색은 다음 단계(능동 스캔)에서 제공합니다.</p>
+    <p className="net-info" role="note">이 목록은 각 PC가 이미 통신한 이웃(ARP)과 프린터 정보를 모은 것이라 서브넷의 모든 장비가 보이지는 않습니다. 서브넷 탭의 [지금 스캔]으로 필요할 때 그 서브넷의 장비(프린터·공유기 포함)를 직접 찾을 수 있습니다.</p>
     {loadError && <div role="alert" className="notice error">{loadError}<button onClick={() => load()}><BtnLabel icon="refresh">다시 시도</BtnLabel></button></div>}
     <Feedback className="notice" text={message} />
 
@@ -260,7 +287,7 @@ export default function NetworkDevices({ kit }) {
         empty="저장된 규칙이 없습니다. 발견된 장비에서 '유형 수정' 후 규칙으로 저장하면 여기에 표시됩니다." /></article>}
 
     {tab === "subnets" && <article className="panel table" role="tabpanel" id="net-panel-subnets" aria-labelledby="net-tab-subnets">
-      <div className="panel-heading"><div><h2>서브넷</h2><p>Agent가 속한 대역별 발견·관리 현황입니다.</p></div></div>
+      <div className="panel-heading"><div><h2>서브넷</h2><p>Agent가 속한 대역별 발견·관리 현황입니다. [지금 스캔]은 필요할 때만 실행하며, 그 서브넷의 PC 1대가 ARP 요청으로 응답하는 장비(프린터·공유기 포함)를 찾습니다. 상시 스캔은 하지 않습니다.</p></div></div>
       <DataGrid label="서브넷 목록" loading={loading} rows={subnets} columns={subnetColumns} pageSize={20} className="network-grid"
         empty={loadError ? "목록을 불러오지 못했습니다." : "확인된 서브넷이 없습니다."} /></article>}
   </section>;

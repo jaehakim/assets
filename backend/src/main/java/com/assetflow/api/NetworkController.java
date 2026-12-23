@@ -21,6 +21,7 @@ public class NetworkController {
   public record BulkRequest(@NotEmpty @Size(max = 200) List<Long> ids) {}
   /** saveRule: NONE | OUI(이 MAC 앞 6자리 제조사 코드 전체) | VENDOR(같은 제조사 이름 전체). 규칙은 이후 발견·재분류에 자동 적용된다. */
   public record ClassifyRequest(@NotBlank @Size(max = 20) String deviceType, @Size(max = 255) String vendor, @Size(max = 10) String saveRule) {}
+  public record ScanRequest(@NotBlank @Size(max = 64) String cidr) {}
   public record ClassifyBulkRequest(@NotEmpty @Size(max = 200) List<Long> ids, @NotBlank @Size(max = 20) String deviceType) {}
 
   /** Agent가 관리 중인 PC인지: 이 MAC이 어떤 Agent PC의 NIC이거나 자산의 대표 MAC과 같으면 관리 중이다. */
@@ -77,9 +78,44 @@ public class NetworkController {
     return db.queryForList("""
         SELECT s.cidr, s.gateway,
                (SELECT count(*) FROM network_subnet_agent x WHERE x.subnet_id=s.id) agent_count,
+               (SELECT count(*) FROM network_subnet_agent x JOIN agent g ON g.id=x.agent_id WHERE x.subnet_id=s.id AND g.uninstalled_at IS NULL AND g.last_seen_at>now()-interval '15 minutes') online_agents,
                (SELECT count(*) FROM network_device d WHERE d.subnet=s.cidr) device_count,
-               (SELECT count(*) FROM network_device d WHERE d.subnet=s.cidr AND %s) managed_count, s.last_seen_at
-        FROM network_subnet s ORDER BY s.cidr""".formatted(MANAGED));
+               (SELECT count(*) FROM network_device d WHERE d.subnet=s.cidr AND %s) managed_count, s.last_seen_at,
+               sc.id scan_id, sc.status scan_status, sc.requested_at scan_requested_at, sc.finished_at scan_finished_at,
+               sc.found_count scan_found, sc.new_count scan_new, sc.error scan_error, a.hostname scan_agent
+        FROM network_subnet s
+        LEFT JOIN LATERAL (SELECT * FROM network_scan q WHERE q.cidr=s.cidr ORDER BY q.id DESC LIMIT 1) sc ON true
+        LEFT JOIN asset a ON a.agent_id=sc.agent_id
+        ORDER BY s.cidr""".formatted(MANAGED));
+  }
+
+  /**
+   * 서브넷 ARP 스캔 요청(필요할 때만). 그 서브넷에 속한 온라인 Agent 1대가 다음 하트비트(최대 5분)에 작업을 받아 수행한다.
+   * 같은 서브넷에 진행 중인 요청이 있으면 거절한다. 오래된 요청은 먼저 만료 처리한다.
+   */
+  @Transactional
+  @PostMapping("/subnets/scan")
+  public ResponseEntity<?> scan(@Valid @RequestBody ScanRequest x, Authentication user) {
+    String cidr = x.cidr().trim();
+    if (!NetworkDiscovery.scannableCidr(cidr)) return ResponseEntity.badRequest().body(Map.of("error", "스캔할 수 없는 대역입니다(사설 대역 /22~/30만 가능): " + cidr));
+    Long known = db.queryForObject("SELECT count(*) FROM network_subnet WHERE cidr=?", Long.class, cidr);
+    if (known == null || known == 0) return ResponseEntity.status(404).body(Map.of("error", "발견된 적 없는 서브넷입니다"));
+    db.update("UPDATE network_scan SET status='EXPIRED', finished_at=now(), error='시간 초과' WHERE status IN ('PENDING','RUNNING') AND requested_at<now()-interval '20 minutes'");
+    Long active = db.queryForObject("SELECT count(*) FROM network_scan WHERE cidr=? AND status IN ('PENDING','RUNNING')", Long.class, cidr);
+    if (active != null && active > 0) return ResponseEntity.status(409).body(Map.of("error", "이 서브넷의 스캔이 이미 진행 중입니다"));
+    Long online = db.queryForObject("""
+        SELECT count(*) FROM network_subnet_agent a JOIN network_subnet n ON n.id=a.subnet_id JOIN agent g ON g.id=a.agent_id
+        WHERE n.cidr=? AND g.uninstalled_at IS NULL AND g.last_seen_at>now()-interval '15 minutes'""", Long.class, cidr);
+    if (online == null || online == 0) return ResponseEntity.status(409).body(Map.of("error", "이 서브넷에서 스캔을 수행할 온라인 Agent가 없습니다(최근 15분 내 통신한 PC 필요)"));
+    Long id = db.queryForObject("INSERT INTO network_scan(cidr,requested_by) VALUES(?,?) RETURNING id", Long.class, cidr, user.getName());
+    return ResponseEntity.ok(Map.of("id", id, "cidr", cidr, "onlineAgents", online));
+  }
+
+  @GetMapping("/scans")
+  public List<Map<String, Object>> scans() {
+    return db.queryForList("""
+        SELECT q.id, q.cidr, q.status, q.requested_by, q.requested_at, q.started_at, q.finished_at, q.found_count, q.new_count, q.error, a.hostname agent
+        FROM network_scan q LEFT JOIN asset a ON a.agent_id=q.agent_id ORDER BY q.id DESC LIMIT 30""");
   }
 
   @GetMapping("/summary")

@@ -24,6 +24,14 @@ final class NetworkDiscovery {
   static final int PRINTER_PORT_SCORE = 80;
   static final int MANUAL_SCORE = 100;
 
+  /** 역방향 DNS 이름 정리: 공백 제거, 빈 값·IP 그대로인 값은 null, 255자 제한. */
+  static String cleanName(String n) {
+    if (n == null) return null;
+    String t = n.trim();
+    if (t.isEmpty() || t.matches("\\d{1,3}(\\.\\d{1,3}){3}")) return null;
+    return t.length() > 255 ? t.substring(0, 255) : t;
+  }
+
   static String normMac(String s) {
     if (s == null) return null;
     String h = s.replaceAll("[^0-9A-Fa-f]", "").toUpperCase(Locale.ROOT);
@@ -75,7 +83,7 @@ final class NetworkDiscovery {
       String sub = nics.stream().map(Nic::cidr).filter(c -> inCidr(nb.ip(), c)).findFirst().orElse(null);
       if (sub == null) continue;
       var hit = Oui.lookup(mac, rules);
-      byKey.put(mac, new Dev(mac, mac, nb.ip(), sub, hit.vendor(), hit.type(), null, hit.source(), hit.score()));
+      byKey.put(mac, new Dev(mac, mac, nb.ip(), sub, hit.vendor(), hit.type(), cleanName(nb.name()), hit.source(), hit.score()));
       ipToKey.put(nb.ip(), mac);
     }
     if (n.printers() != null) for (var p : n.printers()) {
@@ -114,6 +122,16 @@ final class NetworkDiscovery {
       if (n.mac() != null)
         db.update("INSERT INTO network_agent_nic(mac,agent_id,ip) VALUES(?,?,?) ON CONFLICT(mac) DO UPDATE SET agent_id=EXCLUDED.agent_id,ip=EXCLUDED.ip,last_seen_at=now()", n.mac(), agentId, n.ip());
     }
+    upsertDevices(agentId, p);
+    // 프린터 목록(로컬·네트워크 모두) — 화면 노출은 이후 단계
+    db.update("DELETE FROM asset_printer WHERE asset_id=?", assetId);
+    if (report.printers() != null) for (var pr : report.printers())
+      db.update("INSERT INTO asset_printer(asset_id,name,driver,port,port_ip,shared,is_network,is_default) VALUES(?,?,?,?,?,?,?,?)",
+          assetId, pr.name(), pr.driver(), pr.port(), pr.portIp(), pr.shared(), pr.isNetwork(), pr.isDefault());
+  }
+
+  /** 발견 장비를 병합 저장하고, 이미 IT 장비 대장에 있는 장비는 "등록됨"으로 연결한다. */
+  void upsertDevices(UUID agentId, Plan p) {
     for (Dev d : p.devices()) {
       var old = db.queryForList("SELECT ip FROM network_device WHERE dev_key=?", d.key());
       db.update("""
@@ -138,11 +156,62 @@ final class NetworkDiscovery {
     db.update("""
         UPDATE network_device d SET status='REGISTERED', equipment_id=e.id FROM it_equipment e
         WHERE d.status='DISCOVERED' AND ((d.mac IS NOT NULL AND upper(replace(replace(e.mac_address,':',''),'-',''))=d.mac) OR (d.mac IS NULL AND e.ip_address=d.ip))""");
-    // 프린터 목록(로컬·네트워크 모두) — 화면 노출은 이후 단계
-    db.update("DELETE FROM asset_printer WHERE asset_id=?", assetId);
-    if (report.printers() != null) for (var pr : report.printers())
-      db.update("INSERT INTO asset_printer(asset_id,name,driver,port,port_ip,shared,is_network,is_default) VALUES(?,?,?,?,?,?,?,?)",
-          assetId, pr.name(), pr.driver(), pr.port(), pr.portIp(), pr.shared(), pr.isNetwork(), pr.isDefault());
+  }
+
+  // ───────── 서브넷 ARP 스캔(필요할 때 실행) ─────────
+  /** 스캔 가능한 CIDR: 정규화된 사설 대역, 접두어 22~30(최대 1,022대). */
+  static boolean scannableCidr(String cidr) {
+    if (cidr == null || !cidr.matches("\\d{1,3}(\\.\\d{1,3}){3}/\\d{1,2}")) return false;
+    String[] p = cidr.split("/"); int prefix = Integer.parseInt(p[1]);
+    return prefix >= 22 && prefix <= 30 && isPrivate(p[0]) && cidr.equals(cidr(p[0], prefix));
+  }
+
+  /** 스캔 보고를 장비 병합용 NetworkReport 로 바꾼다: 요청한 CIDR 밖의 호스트는 버린다. */
+  static Models.NetworkReport scanReport(Models.ScanReport r, String cidr) {
+    List<Models.Neighbor> hosts = new ArrayList<>();
+    if (r.hosts() != null) for (var h : r.hosts()) if (h.ip() != null && inCidr(h.ip(), cidr)) hosts.add(new Models.Neighbor(h.ip(), h.mac(), "SCAN", h.name()));
+    return new Models.NetworkReport(r.interfaces() == null ? List.of() : r.interfaces(), hosts, List.of());
+  }
+
+  /** 하트비트에서 호출: 이 Agent가 속한 서브넷의 대기 중 스캔 1건을 가져가 RUNNING 으로 만든다. 실패해도 하트비트는 영향받지 않는다. */
+  Map<String, Object> claimScan(UUID agentId) {
+    try {
+      var rows = db.queryForList("""
+          UPDATE network_scan s SET status='RUNNING', agent_id=?, started_at=now()
+          WHERE s.id=(SELECT s2.id FROM network_scan s2 JOIN network_subnet n ON n.cidr=s2.cidr JOIN network_subnet_agent a ON a.subnet_id=n.id AND a.agent_id=?
+                      WHERE s2.status='PENDING' AND s2.requested_at>now()-interval '15 minutes'
+                        AND NOT EXISTS(SELECT 1 FROM network_scan r WHERE r.agent_id=? AND r.status='RUNNING' AND r.started_at>now()-interval '20 minutes')
+                      ORDER BY s2.id LIMIT 1 FOR UPDATE OF s2 SKIP LOCKED) AND s.status='PENDING'
+          RETURNING s.id, s.cidr""", agentId, agentId, agentId);
+      return rows.isEmpty() ? null : Map.of("id", rows.getFirst().get("id"), "cidr", rows.getFirst().get("cidr"));
+    } catch (RuntimeException e) { log.warn("scan claim failed: {}", e.toString()); return null; }
+  }
+
+  /** @return HTTP 상태: 200 처리됨, 404 없는 스캔, 409 이 Agent의 진행 중 스캔이 아님 */
+  int finishScan(UUID agentId, Models.ScanReport r) {
+    var rows = db.queryForList("SELECT cidr,status,agent_id FROM network_scan WHERE id=?", r.scanId());
+    if (rows.isEmpty()) return 404;
+    var s = rows.getFirst();
+    if (!"RUNNING".equals(s.get("status")) || !agentId.toString().equals(String.valueOf(s.get("agent_id")))) return 409;
+    String cidr = (String) s.get("cidr");
+    if (r.error() != null && !r.error().isBlank()) {
+      db.update("UPDATE network_scan SET status='FAILED', finished_at=now(), error=? WHERE id=?", r.error().trim(), r.scanId());
+      return 200;
+    }
+    try {
+      db.execute("SAVEPOINT network_scan_sync");
+      var report = scanReport(r, cidr);
+      upsertDevices(agentId, plan(report, loadRules()));
+      db.execute("RELEASE SAVEPOINT network_scan_sync");
+      int found = report.neighbors().size();
+      Long fresh = db.queryForObject("SELECT count(*) FROM network_device WHERE first_seen_at>=(SELECT started_at FROM network_scan WHERE id=?)", Long.class, r.scanId());
+      db.update("UPDATE network_scan SET status='DONE', finished_at=now(), found_count=?, new_count=? WHERE id=?", found, fresh == null ? 0 : fresh.intValue(), r.scanId());
+    } catch (RuntimeException e) {
+      log.warn("scan result save failed: {}", e.toString());
+      try { db.execute("ROLLBACK TO SAVEPOINT network_scan_sync"); } catch (RuntimeException ignore) { }
+      db.update("UPDATE network_scan SET status='FAILED', finished_at=now(), error='결과 저장 실패' WHERE id=?", r.scanId());
+    }
+    return 200;
   }
 
   // ───────── 관리자 규칙·재분류 ─────────

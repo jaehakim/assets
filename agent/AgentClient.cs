@@ -74,6 +74,10 @@ public sealed class AgentClient
     public async Task CompleteUninstall(long? requestId, string method, CancellationToken ct) =>
         await Send("uninstall/complete", new { requestId, method }, ct);
 
+    /// <summary>0.3.7: 서브넷 ARP 스캔 결과 보고. error 가 있으면 실패로 기록된다.</summary>
+    public async Task ReportScan(long scanId, List<NicInfo> interfaces, List<ScanHostInfo> hosts, string? error, CancellationToken ct) =>
+        await Send("network-scan", new { scanId, error, interfaces, hosts = hosts.Select(h => new { ip = h.Ip, mac = h.Mac, name = h.Name }) }, ct);
+
     public async Task<AgentRelease?> LatestRelease(CancellationToken ct)
     {
         using var req = Authorized(HttpMethod.Get, "updates/latest");

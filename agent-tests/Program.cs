@@ -355,6 +355,38 @@ Console.WriteLine("PASS: 0.2.16 — generic MTP names skipped, wireless receiver
     Console.WriteLine("PASS: 0.3.6 API URL migration itassets -> it");
 }
 
+{
+    // 0.3.7: 서브넷 ARP 스캔 (필요할 때만 실행) — 순수 로직과 안전장치
+    void Chk(bool ok, string what) { if (!ok) throw new Exception("scan: " + what); }
+    var own = new List<(System.Net.IPAddress, int)> { (System.Net.IPAddress.Parse("192.168.0.5"), 24), (System.Net.IPAddress.Parse("10.20.4.9"), 22) };
+    foreach (var good in new[] { "192.168.0.0/24", "10.20.4.0/22", "172.16.0.0/30" }) Chk(SubnetScanner.TryParseCidr(good, out _, out _), "valid " + good);
+    foreach (var bad in new[] { "192.168.0.5/24", "10.0.0.0/21", "10.0.0.0/8", "10.0.0.0/31", "8.8.8.0/24", "169.254.0.0/24", "192.168.0.0", "x/24", "", "1.2.3/24" })
+        Chk(!SubnetScanner.TryParseCidr(bad, out _, out _), "invalid " + bad);
+    Chk(SubnetScanner.IsAllowed("192.168.0.0/24", own, out var useIp) && useIp!.ToString() == "192.168.0.5", "own subnet allowed, source IP chosen");
+    Chk(SubnetScanner.IsAllowed("10.20.4.0/22", own, out _), "own /22 allowed");
+    Chk(!SubnetScanner.IsAllowed("192.168.1.0/24", own, out _), "foreign subnet refused even if server asks");
+    Chk(!SubnetScanner.IsAllowed("192.168.0.0/23", own, out _), "different prefix refused");
+    var hosts = SubnetScanner.Hosts(System.Net.IPAddress.Parse("192.168.0.0"), 24, new[] { System.Net.IPAddress.Parse("192.168.0.5") });
+    Chk(hosts.Count == 253 && hosts[0].ToString() == "192.168.0.1" && hosts[^1].ToString() == "192.168.0.254" && !hosts.Any(h => h.ToString() == "192.168.0.5"), "/24 hosts exclude network, broadcast, self");
+    Chk(SubnetScanner.Hosts(System.Net.IPAddress.Parse("10.20.4.0"), 22).Count == 1022, "/22 = 1022 hosts");
+    var asked = new System.Collections.Concurrent.ConcurrentBag<string>(); var maxParallel = 0; var cur = 0;
+    var res = await SubnetScanner.ScanAsync("192.168.0.0/24", System.Net.IPAddress.Parse("192.168.0.5"), new[] { System.Net.IPAddress.Parse("192.168.0.5") }, CancellationToken.None,
+        arp: (dst, src) =>
+        {
+            asked.Add(dst.ToString()); var n = Interlocked.Increment(ref cur); lock (asked) maxParallel = Math.Max(maxParallel, n); Thread.Sleep(5); Interlocked.Decrement(ref cur);
+            return dst.ToString() switch { "192.168.0.1" => "309C23E7A904", "192.168.0.20" => "00:80:77:01:02:03", "192.168.0.30" => "FFFFFFFFFFFF", "192.168.0.31" => "01005E000001", _ => null };
+        },
+        resolveName: (ip, ct) => Task.FromResult<string?>(ip.ToString() == "192.168.0.20" ? "복합기-2F" : null));
+    Chk(asked.Count == 253, "every host probed once: " + asked.Count);
+    Chk(maxParallel <= SubnetScanner.Parallel, "parallel cap: " + maxParallel);
+    Chk(res.Count == 2 && res[0].Ip == "192.168.0.1" && res[0].Mac == "309C23E7A904" && res[0].Name is null, "gateway found");
+    Chk(res[1].Ip == "192.168.0.20" && res[1].Mac == "008077010203" && res[1].Name == "복합기-2F", "printer found with MAC normalized + name");
+    var hb = HeartbeatResult.Parse("{\"protection\":true,\"scan\":{\"id\":12,\"cidr\":\"192.168.0.0/24\"}}");
+    Chk(hb.Scan == new ScanJob(12, "192.168.0.0/24") && hb.Protection == true && !hb.UninstallApproved, "heartbeat carries scan job");
+    Chk(HeartbeatResult.Parse("{\"protection\":false}").Scan is null && HeartbeatResult.Parse("{\"scan\":{\"id\":\"x\"}}").Scan is null && HeartbeatResult.Parse("not json").Scan is null, "no/invalid scan ignored");
+    Console.WriteLine("PASS: 0.3.7 subnet ARP scan — CIDR safety (own subnet only, /22-/30, private), host enumeration, parallel cap, MAC/name merge, heartbeat parsing");
+}
+
 sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => send(request, ct);

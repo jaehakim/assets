@@ -235,4 +235,76 @@ class NetworkDiscoveryTest {
     var res = c.register(5L, null, new TestingAuthenticationToken("admin", "x"));
     assertEquals(409, res.getStatusCode().value());
   }
+
+  // ───── 서브넷 ARP 스캔(필요할 때 실행) ─────
+  @Test void scannableCidrAcceptsOnlyNormalizedPrivate22To30() {
+    for (String ok : new String[] {"192.168.0.0/24", "10.1.0.0/22", "172.16.5.0/30", "10.0.0.0/23"}) assertTrue(NetworkDiscovery.scannableCidr(ok), ok);
+    for (String bad : new String[] {"192.168.0.5/24", "10.0.0.0/21", "10.0.0.0/8", "10.0.0.0/31", "8.8.8.0/24", "169.254.0.0/24", "192.168.0.0", "x/24", null, "192.168.0.0/24; DROP"})
+      assertFalse(NetworkDiscovery.scannableCidr(bad), String.valueOf(bad));
+  }
+
+  @Test void scanReportKeepsOnlyHostsInsideRequestedCidr() {
+    var r = new Models.ScanReport(1L, null, List.of(nic("192.168.0.5", 24, "192.168.0.1", "AABBCC000001")),
+        List.of(new Models.ScanHost("192.168.0.20", "008077010203", "복합기-2F"), new Models.ScanHost("192.168.1.20", "008077010204", null), new Models.ScanHost("10.9.9.9", "008077010205", null)));
+    var rep = NetworkDiscovery.scanReport(r, "192.168.0.0/24");
+    assertEquals(1, rep.neighbors().size());
+    assertEquals("복합기-2F", rep.neighbors().getFirst().name());
+    var devs = NetworkDiscovery.plan(rep).devices();
+    assertEquals(1, devs.size());
+    assertEquals("복합기-2F", devs.getFirst().hostname());
+    assertEquals("PRINTER", devs.getFirst().type());
+    assertNull(NetworkDiscovery.cleanName("192.168.0.20"));
+    assertNull(NetworkDiscovery.cleanName("  "));
+    assertEquals("router.local", NetworkDiscovery.cleanName(" router.local "));
+  }
+
+  @Test void finishScanChecksOwnershipAndStatus() {
+    JdbcTemplate db = mock(JdbcTemplate.class);
+    var d = new NetworkDiscovery(db);
+    var me = UUID.randomUUID();
+    var rep = new Models.ScanReport(7L, null, List.of(), List.of());
+    when(db.queryForList(contains("FROM network_scan WHERE id=?"), eq(7L))).thenReturn(List.of());
+    assertEquals(404, d.finishScan(me, rep));
+    var other = new HashMap<String, Object>(Map.of("cidr", "192.168.0.0/24", "status", "RUNNING", "agent_id", UUID.randomUUID().toString()));
+    when(db.queryForList(contains("FROM network_scan WHERE id=?"), eq(7L))).thenReturn(List.of(other));
+    assertEquals(409, d.finishScan(me, rep), "다른 Agent의 스캔");
+    var done = new HashMap<String, Object>(Map.of("cidr", "192.168.0.0/24", "status", "DONE", "agent_id", me.toString()));
+    when(db.queryForList(contains("FROM network_scan WHERE id=?"), eq(7L))).thenReturn(List.of(done));
+    assertEquals(409, d.finishScan(me, rep), "이미 끝난 스캔");
+    var mine = new HashMap<String, Object>(Map.of("cidr", "192.168.0.0/24", "status", "RUNNING", "agent_id", me.toString()));
+    when(db.queryForList(contains("FROM network_scan WHERE id=?"), eq(7L))).thenReturn(List.of(mine));
+    assertEquals(200, d.finishScan(me, new Models.ScanReport(7L, "ARP 스캔 실패", null, null)));
+    verify(db).update(contains("status='FAILED'"), eq("ARP 스캔 실패"), eq(7L));
+    assertEquals(200, d.finishScan(me, new Models.ScanReport(7L, null, List.of(nic("192.168.0.5", 24, null, "AABBCC000001")), List.of(new Models.ScanHost("192.168.0.20", "008077010203", null)))));
+    verify(db).update(contains("status='DONE'"), eq(1), anyInt(), eq(7L));
+  }
+
+  @Test void claimScanReturnsNullWhenNothingPendingAndSurvivesDbErrors() {
+    JdbcTemplate db = mock(JdbcTemplate.class);
+    var d = new NetworkDiscovery(db);
+    var me = UUID.randomUUID();
+    assertNull(d.claimScan(me));
+    when(db.queryForList(contains("UPDATE network_scan"), any(Object[].class))).thenReturn(List.of(new HashMap<>(Map.of("id", 5L, "cidr", "192.168.0.0/24"))));
+    assertEquals(Map.of("id", 5L, "cidr", "192.168.0.0/24"), d.claimScan(me));
+    when(db.queryForList(contains("UPDATE network_scan"), any(Object[].class))).thenThrow(new RuntimeException("db down"));
+    assertNull(d.claimScan(me), "하트비트는 스캔 조회 실패로 깨지지 않는다");
+  }
+
+  @Test void scanRequestValidation() {
+    JdbcTemplate db = mock(JdbcTemplate.class);
+    var c = new NetworkController(db);
+    var admin = new TestingAuthenticationToken("admin", "x");
+    assertEquals(400, c.scan(new NetworkController.ScanRequest("8.8.8.0/24"), admin).getStatusCode().value());
+    assertEquals(404, c.scan(new NetworkController.ScanRequest("192.168.0.0/24"), admin).getStatusCode().value(), "알려지지 않은 서브넷");
+    when(db.queryForObject(contains("FROM network_subnet WHERE cidr=?"), eq(Long.class), eq("192.168.0.0/24"))).thenReturn(1L);
+    when(db.queryForObject(contains("status IN ('PENDING','RUNNING')"), eq(Long.class), eq("192.168.0.0/24"))).thenReturn(1L);
+    assertEquals(409, c.scan(new NetworkController.ScanRequest("192.168.0.0/24"), admin).getStatusCode().value(), "진행 중 중복 요청");
+    when(db.queryForObject(contains("status IN ('PENDING','RUNNING')"), eq(Long.class), eq("192.168.0.0/24"))).thenReturn(0L);
+    when(db.queryForObject(contains("FROM network_subnet_agent a"), eq(Long.class), eq("192.168.0.0/24"))).thenReturn(0L);
+    assertEquals(409, c.scan(new NetworkController.ScanRequest("192.168.0.0/24"), admin).getStatusCode().value(), "온라인 Agent 없음");
+    when(db.queryForObject(contains("FROM network_subnet_agent a"), eq(Long.class), eq("192.168.0.0/24"))).thenReturn(2L);
+    when(db.queryForObject(contains("INSERT INTO network_scan"), eq(Long.class), eq("192.168.0.0/24"), eq("admin"))).thenReturn(11L);
+    var ok = c.scan(new NetworkController.ScanRequest("192.168.0.0/24"), admin);
+    assertEquals(200, ok.getStatusCode().value());
+  }
 }

@@ -55,6 +55,8 @@ public class AgentController {
     // Agent 0.3.1+: 보호는 서버 정책을 받은 뒤(정상 통신 확인 후)에만 적용하고, false면 기본 권한으로 되돌린다.
     body.put("protection",removalProtection);
     if(!approved.isEmpty())body.put("uninstall",Map.of("approved",true,"requestId",approved.getFirst().get("id")));
+    // Agent 0.3.7: 관리자가 요청한 서브넷 ARP 스캔(필요할 때만). 이 Agent가 속한 서브넷의 대기 요청 1건을 넘긴다(구버전 Agent는 무시).
+    var scan=network.claimScan(id); if(scan!=null)body.put("scan",scan);
     return ResponseEntity.ok(body);
   }
 
@@ -64,6 +66,14 @@ public class AgentController {
   /**
    * Agent 0.3.1: 설치·업데이트 전 보안 점검(PRECHECK)과 설치 후 점검(POSTCHECK) 보고. 업데이트 차단·롤백·실패는 업데이트 이력에도 남긴다.
    */
+  /** Agent 0.3.7: 서브넷 ARP 스캔 결과(또는 실패 사유) 보고. 요청을 가져간 Agent만 보고할 수 있다. */
+  @PostMapping("/network-scan")
+  public ResponseEntity<?> networkScan(@RequestHeader(value="Authorization",required=false)String h,@Valid @RequestBody Models.ScanReport x){
+    UUID id=auth.authenticate(h);if(id==null)return ResponseEntity.status(401).build();
+    int code=network.finishScan(id,x);
+    return code==200?ResponseEntity.ok(Map.of("status","ok")):ResponseEntity.status(code).build();
+  }
+
   @PostMapping("/install-report")
   public ResponseEntity<?> installReport(@RequestHeader(value="Authorization",required=false)String h,@Valid @RequestBody Models.InstallReport x,HttpServletRequest req) throws JsonProcessingException{
     UUID id=auth.authenticate(h);if(id==null)return ResponseEntity.status(401).build();
