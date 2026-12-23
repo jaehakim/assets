@@ -66,17 +66,18 @@ Write-Host "== 3/3 서버 등록: $ApiUrl"
 # 비밀값이 프로세스 목록에 보이지 않도록 curl 인자 대신 임시 파일(@file)로 전달하고 끝나면 삭제한다.
 $tmp = Join-Path $env:TEMP ('af-pub-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $tmp | Out-Null
 try {
-    $jar = Join-Path $tmp 'jar.txt'; $login = Join-Path $tmp 'login.json'; $hdr = Join-Path $tmp 'hdr.txt'; $notes = Join-Path $tmp 'notes.txt'
+    $jar = Join-Path $tmp 'jar.txt'; $login = Join-Path $tmp 'login.json'; $hdr = Join-Path $tmp 'hdr.txt'; $notesFile = Join-Path $tmp 'notes.txt'
     [IO.File]::WriteAllText($login, (@{ username = $AdminUser; password = $AdminPassword } | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false))
     [IO.File]::WriteAllText($hdr, "X-Update-Token: $UpdateToken", (New-Object Text.UTF8Encoding $false))
-    [IO.File]::WriteAllText($notes, $Notes, (New-Object Text.UTF8Encoding $false))
+    [IO.File]::WriteAllText($notesFile, $Notes, (New-Object Text.UTF8Encoding $false))
+    # (0.3.7) 0.3.3~0.3.5 노트가 파일 경로로 저장된 진짜 원인: PowerShell 변수는 대소문자를 구분하지 않아 `$notes`(임시 파일 경로)가 `$Notes`(파라미터)를 덮어썼다. 변수명을 분리하고 노트는 --form-string 으로 직접 전달한다.
     # Git for Windows 의 curl(PATH 앞쪽에 있을 수 있음)은 `name=<파일` 형식을 다르게 해석해 노트에 파일 경로가 저장되었다(0.3.3~0.3.5).
     # 항상 Windows 기본 curl 을 쓰고, 임시 폴더로 이동해 상대 경로로 읽게 한다.
     $curl = Join-Path $env:SystemRoot 'System32\curl.exe'; if (-not (Test-Path $curl)) { $curl = 'curl.exe' }
     Push-Location $tmp
     $code = & $curl -sS -o NUL -w '%{http_code}' -c $jar -H 'Content-Type: application/json' --data-binary "@$login" "$ApiUrl/api/v1/auth/login"
     if ($code -ne '200') { throw "관리자 로그인 실패 (HTTP $code)" }
-    $resp = & $curl -sS -b $jar -H "@$hdr" -F "version=$Version" -F "releaseNotes=<notes.txt" -F "file=@$exe;type=application/octet-stream" -w "`nHTTP %{http_code}" "$ApiUrl/api/v1/admin/agent-releases"
+    $resp = & $curl -sS -b $jar -H "@$hdr" -F "version=$Version" --form-string "releaseNotes=$Notes" -F "file=@$exe;type=application/octet-stream" -w "`nHTTP %{http_code}" "$ApiUrl/api/v1/admin/agent-releases"
     Pop-Location
     Write-Host $resp
     if (($resp | Out-String) -notmatch 'HTTP 200') { throw '릴리스 등록 실패 (위 응답 확인: 401=업데이트 토큰, 409=이미 있는 버전, 400=버전이 최신보다 낮음/노트 누락)' }

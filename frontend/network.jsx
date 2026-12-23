@@ -13,6 +13,7 @@ const CONFIDENCE = { HIGH: ["높음", "ok"], MEDIUM: ["보통", "info"], LOW: ["
 const SCAN_STATUS = { PENDING: ["대기 중", "warn"], RUNNING: ["스캔 중", "info"], DONE: ["완료", "ok"], FAILED: ["실패", "danger"], EXPIRED: ["시간 초과", "neutral"] };
 const RULE_KIND = { OUI: "MAC 제조사 코드(OUI)", VENDOR: "제조사 이름" };
 const TYPE_FILTERS = { "": "전체 유형", UNKNOWN: "미확인(임의 MAC 제외)", RANDOM: "임의 MAC(스마트폰 등)", ...TYPES };
+const HIDE_REGISTERED = "HIDE_REGISTERED"; // 화면 전용 값(서버에는 전체를 요청하고 등록됨만 걸러 낸다)
 const STATUSES = { DISCOVERED: "승인 대기", REGISTERED: "등록됨", IGNORED: "무시됨" };
 const STATUS_TONE = { DISCOVERED: "warn", REGISTERED: "ok", IGNORED: "neutral" };
 const DEFAULT_CATEGORY = { PRINTER: "PRINTER", NETWORK: "NETWORK", SERVER: "SERVER", CCTV: "SECURITY", PC: "WORKSTATION" };
@@ -24,7 +25,7 @@ const dash = ({ value }) => value || "-";
 export default function NetworkDevices({ kit }) {
   const { api, DataGrid, BtnLabel, StatusBadge, Feedback } = kit;
   const [tab, setTab] = useState("devices");
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(HIDE_REGISTERED); // 기본: 등록 완료(IT 장비 대장에 등록됨)된 장비는 목록에서 제외
   const [rows, setRows] = useState([]);
   const [subnets, setSubnets] = useState([]);
   const [rules, setRules] = useState([]);
@@ -44,7 +45,7 @@ export default function NetworkDevices({ kit }) {
     setLoading(true);
     try {
       const [d, s, m, ru] = await Promise.all([
-        api(`${BASE}/devices${status ? `?status=${status}` : ""}`),
+        api(`${BASE}/devices${status && status !== HIDE_REGISTERED ? `?status=${status}` : ""}`),
         api(`${BASE}/subnets`),
         api(`${BASE}/summary`),
         api(`${BASE}/rules`),
@@ -55,10 +56,10 @@ export default function NetworkDevices({ kit }) {
   }
   useEffect(() => { load(filter); }, [filter]);
 
-  const shown = useMemo(() => rows.filter(r => !typeFilter ? true
+  const shown = useMemo(() => rows.filter(r => filter === HIDE_REGISTERED && r.status === "REGISTERED" ? false : !typeFilter ? true
     : typeFilter === "RANDOM" ? r.mac_kind === "RANDOM"
     : typeFilter === "UNKNOWN" ? r.device_type === "UNKNOWN" && r.mac_kind !== "RANDOM"
-    : r.device_type === typeFilter), [rows, typeFilter]);
+    : r.device_type === typeFilter), [rows, typeFilter, filter]);
 
   function openClassify(r) {
     setCform({ id: r.id, ip: r.ip, vendor: r.mac_kind === "RANDOM" ? "" : (r.vendor || ""), deviceType: r.device_type || "UNKNOWN", saveRule: "NONE",
@@ -276,7 +277,7 @@ export default function NetworkDevices({ kit }) {
         <label className="net-filter">유형<select aria-label="유형 필터" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>{Object.entries(TYPE_FILTERS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label className="net-filter">선택 항목 유형 지정<select aria-label="일괄 유형 지정" value={bulkType} onChange={e => setBulkType(e.target.value)}><option value="">유형 선택</option>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <button onClick={classifyBulk} disabled={busy || !selCount || !bulkType} aria-label="선택한 장비 유형 일괄 지정"><BtnLabel icon="edit">유형 지정</BtnLabel></button>
-        <label className="net-filter">상태<select aria-label="상태 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value="">전체</option>{Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label></div>
+        <label className="net-filter">상태<select aria-label="상태 필터" value={filter} onChange={e => setFilter(e.target.value)}><option value={HIDE_REGISTERED}>등록 완료 제외</option><option value="">전체</option>{Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label></div>
       <DataGrid label="발견된 장비 목록" loading={loading} rows={shown} columns={columns} pageSize={20} className="network-grid" multiSelect onSelectionChange={setSelected} getRowId={({ data }) => data.id}
         emptyAction={<button onClick={() => load()} disabled={loading}><BtnLabel icon="refresh">새로고침</BtnLabel></button>}
         empty={loadError ? "목록을 불러오지 못했습니다." : "발견된 장비가 없습니다. Agent가 이웃(ARP)·프린터 정보를 보고하면 여기에 표시됩니다."} /></article>}
