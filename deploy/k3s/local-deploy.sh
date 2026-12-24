@@ -36,7 +36,8 @@ fi
 # 추적 파일을 수정하지 않도록 임시 복사본에서 태그 주입
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 cp -r "$ROOT/deploy/k3s/." "$WORK/"
-sed -i "s/newTag: .*/newTag: $TAG/; s|value: set-by-ci|value: $SHA|" "$WORK/kustomization.yaml"
+# 숫자만으로 된 SHA(예: 1275204)·1e5 같은 값이 YAML 숫자로 해석되어 apply 가 실패하므로 따옴표로 감싼다
+sed -i "s/newTag: .*/newTag: \"$TAG\"/; s|value: set-by-ci|value: \"$SHA\"|" "$WORK/kustomization.yaml"
 echo "== apply"
 $K apply -k "$WORK"
 $K -n $NS rollout status statefulset/postgres --timeout=3m

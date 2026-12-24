@@ -106,8 +106,8 @@ jobs:
           sudo k3s ctr images pull --user "$GHCR_USERNAME:$GHCR_TOKEN" ghcr.io/${{ github.repository_owner }}/assets-backend:$TAG
           sudo k3s ctr images pull --user "$GHCR_USERNAME:$GHCR_TOKEN" ghcr.io/${{ github.repository_owner }}/assets-frontend:$TAG
           # CR-029: kustomization의 images.newTag에 SHA 태그를 주입한 뒤 한 번만 apply → 배포당 ReplicaSet 1개.
-          sed -i "s/newTag: .*/newTag: $TAG/" deploy/k3s/kustomization.yaml
-          sed -i "s|value: set-by-ci|value: $GITHUB_SHA|" deploy/k3s/kustomization.yaml
+          sed -i "s/newTag: .*/newTag: \"$TAG\"/" deploy/k3s/kustomization.yaml  # 숫자만/지수형(1e5) 태그가 YAML 숫자로 해석되는 것 방지
+          sed -i "s|value: set-by-ci|value: \"$GITHUB_SHA\"|" deploy/k3s/kustomization.yaml
           kubectl apply -k deploy/k3s
           kubectl -n assetflow rollout status deployment/backend --timeout=5m
           kubectl -n assetflow rollout status deployment/frontend --timeout=5m
