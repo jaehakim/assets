@@ -727,3 +727,8 @@ input[type="file"]::file-selector-button { padding: 4px 12px; }
 .stats.network-stats > article > :nth-child(2) { font-size: 20px; }
 .stats.network-stats > article > :nth-child(3) { display: none; }
 .stats.network-stats > article.attn::after { top: 8px; bottom: 8px; }
+
+/* 네트워크 장비: 목록 설명 안의 텍스트형 링크 버튼(서브넷 탭으로 이동) */
+.network-page .net-link { all: unset; cursor: pointer; color: var(--pro-brand); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.network-page .net-link:hover { color: #1d3fc4; }
+.network-page .net-link:focus-visible { outline: 2px solid var(--pro-brand); outline-offset: 2px; border-radius: 3px; }
