@@ -272,7 +272,7 @@ export default function NetworkDevices({ kit }) {
     </div>
 
     {tab === "devices" && <article className="panel table" role="tabpanel" id="net-panel-devices" aria-labelledby="net-tab-devices">
-      <div className="panel-heading"><div><h2>발견된 장비</h2><p>체크박스로 여러 건을 선택해 일괄 등록·무시할 수 있습니다. PC가 이미 통신한 이웃(ARP)·프린터 기준이라 일부만 보입니다 — <button type="button" className="net-link" onClick={() => setTab("subnets")}>서브넷 탭에서 지금 스캔</button>으로 전체를 찾을 수 있습니다.{selCount > 0 && ` 선택 ${selCount}건 중 승인 대기 ${pending}건이 처리 대상입니다.`}</p></div>
+      <div className="panel-heading"><div><h2>발견된 장비</h2><p>ARP·프린터 기준이라 일부만 보입니다. <button type="button" className="net-link" onClick={() => setTab("subnets")}>지금 스캔</button>으로 전체 찾기.{selCount > 0 && ` 선택 ${selCount}건 중 승인 대기 ${pending}건이 처리 대상입니다.`}</p></div>
         <label className="net-filter">유형<select aria-label="유형 필터" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>{Object.entries(TYPE_FILTERS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <label className="net-filter">선택 항목 유형 지정<select aria-label="일괄 유형 지정" value={bulkType} onChange={e => setBulkType(e.target.value)}><option value="">유형 선택</option>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
         <button onClick={classifyBulk} disabled={busy || !selCount || !bulkType} aria-label="선택한 장비 유형 일괄 지정"><BtnLabel icon="edit">유형 지정</BtnLabel></button>
