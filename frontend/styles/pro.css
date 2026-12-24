@@ -563,6 +563,7 @@ article.panel.release { padding: 20px !important; }
 .account-cards { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; align-items: start; }
 .accounts-page .panel-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .accounts-page .panel { padding: 18px 20px; }
+.accounts-page > .panel.table { margin-bottom: 16px; } /* 계정 목록을 카드 위로 올린 뒤 목록↔카드 간격(카드 사이 gap 16px과 동일) */
 .accounts-page .otp-block p, .accounts-page .otp-setup p { margin: 0 0 12px; color: #334155; line-height: 1.6; font-size: 13.5px; }
 .otp-setup, .account-form { display: grid; gap: 12px; margin-top: 8px; }
 .otp-steps { margin: 0; padding-left: 20px; color: #334155; line-height: 1.7; font-size: 13.5px; }
